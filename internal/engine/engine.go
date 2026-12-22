@@ -1,4 +1,3 @@
-// Package engine runs scanners across regions and assembles the Report.
 package engine
 
 import (
@@ -17,10 +16,10 @@ import (
 type Options struct {
 	AccountID   string
 	Regions     []string
-	HomeRegion  string // used by Global scanners
+	HomeRegion  string
 	Scanners    []scanner.Scanner
-	Concurrency int              // default 4 when <= 0
-	Now         func() time.Time // default time.Now
+	Concurrency int
+	Now         func() time.Time
 }
 
 func safeScan(ctx context.Context, s scanner.Scanner, region string) (res scanner.Result, err error) {
@@ -60,7 +59,6 @@ func Run(ctx context.Context, opts Options) finding.Report {
 		sem <- struct{}{}
 		defer func() { <-sem }()
 
-		// A partial Result is kept even when err != nil; errors never cancel other jobs.
 		res, err := safeScan(ctx, s, region)
 		mu.Lock()
 		defer mu.Unlock()
@@ -83,7 +81,6 @@ func Run(ctx context.Context, opts Options) finding.Report {
 	}
 	wg.Wait()
 
-	// Total order so report output is stable across runs.
 	sort.Slice(rep.Findings, func(i, j int) bool {
 		a, b := rep.Findings[i], rep.Findings[j]
 		if a.Severity != b.Severity {

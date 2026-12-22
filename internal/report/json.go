@@ -1,4 +1,3 @@
-// Package report renders and compares audit Reports.
 package report
 
 import (

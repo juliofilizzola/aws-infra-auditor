@@ -1,4 +1,3 @@
-// Package scanner defines the Scanner contract and the read-only AWS client interfaces.
 package scanner
 
 import (
@@ -17,12 +16,11 @@ type Result struct {
 }
 
 type Scanner interface {
-	Name() string // "sg", "ebs", "ec2", "s3"
-	Global() bool // true only for s3
+	Name() string
+	Global() bool
 	Scan(ctx context.Context, region string) (Result, error)
 }
 
-// EC2API and S3API expose only Describe*/List*/Get* calls; a test enforces it.
 type EC2API interface {
 	DescribeInstances(context.Context, *ec2.DescribeInstancesInput, ...func(*ec2.Options)) (*ec2.DescribeInstancesOutput, error)
 	DescribeSecurityGroups(context.Context, *ec2.DescribeSecurityGroupsInput, ...func(*ec2.Options)) (*ec2.DescribeSecurityGroupsOutput, error)

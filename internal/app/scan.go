@@ -1,4 +1,3 @@
-// Package app orchestrates a scan; it is shared by the CLI and the HTTP server.
 package app
 
 import (
@@ -29,9 +28,9 @@ import (
 )
 
 type ScanParams struct {
-	Regions      string // "", "r1,r2" or "all"
+	Regions      string
 	RequiredTags []string
-	Formats      []string // "json", "html"
+	Formats      []string
 	OutDir       string
 	Concurrency  int
 	Cache        Cache
@@ -49,16 +48,12 @@ func cacheKey(who *sts.GetCallerIdentityOutput, regions, tags []string) string {
 	return fmt.Sprintf("%x", sha256.Sum256(b))
 }
 
-// IdentityAPI is the only STS call we make.
 type IdentityAPI interface {
 	GetCallerIdentity(context.Context, *sts.GetCallerIdentityInput, ...func(*sts.Options)) (*sts.GetCallerIdentityOutput, error)
 }
 
-// ReportID names report files, e.g. "report-20261222-153000".
 func ReportID(t time.Time) string { return "report-" + t.UTC().Format("20060102-150405") }
 
-// Scan returns the written file paths in --format order (Task 12: the .json one, or ReportID).
-// Scan authenticates, resolves regions, runs all scanners and writes the requested files.
 func Scan(ctx context.Context, cfg aws.Config, p ScanParams) (finding.Report, []string, error) {
 	regional := func(r string) aws.Config { c := cfg.Copy(); c.Region = r; return c }
 	return scan(ctx, cfg, p, sts.NewFromConfig(cfg),
@@ -97,7 +92,6 @@ func scan(ctx context.Context, cfg aws.Config, p ScanParams, id IdentityAPI, ef 
 			return writeReports(rep, p)
 		}
 	}
-	// Global S3 needs a real home region even when the profile has none.
 	home := cfg.Region
 	if home == "" {
 		home = regions[0]
@@ -189,7 +183,6 @@ func writeNew(rep finding.Report, p ScanParams) (files []string, err error) {
 	return files, nil
 }
 
-// ResolveRegions turns the --regions flag into a clean region list.
 func ResolveRegions(ctx context.Context, flag, home string, c scanner.EC2API) ([]string, error) {
 	flag = strings.TrimSpace(flag)
 	all := strings.EqualFold(flag, "all")
@@ -223,7 +216,6 @@ func ResolveRegions(ctx context.Context, flag, home string, c scanner.EC2API) ([
 	return rs, nil
 }
 
-// SplitList splits on commas, trims, drops empties and duplicates, keeping order.
 func SplitList(s string) []string {
 	seen := map[string]bool{}
 	out := []string{}
@@ -236,7 +228,6 @@ func SplitList(s string) []string {
 	return out
 }
 
-// AllFailed is true when every job errored and nothing was found or inventoried.
 func AllFailed(r finding.Report) bool {
 	return len(r.Errors) > 0 && len(r.Findings) == 0 && len(r.Resources) == 0
 }

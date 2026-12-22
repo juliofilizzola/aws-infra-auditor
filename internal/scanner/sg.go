@@ -10,7 +10,6 @@ import (
 	ec2types "github.com/aws/aws-sdk-go-v2/service/ec2/types"
 )
 
-// sensitivePorts maps each audited port to the severity of exposing it.
 var sensitivePorts = map[int32]finding.Severity{
 	22: finding.High, 3389: finding.High,
 	3306: finding.Critical, 5432: finding.Critical, 1433: finding.Critical, 1521: finding.Critical,
@@ -87,7 +86,6 @@ func (s *sgScanner) Scan(ctx context.Context, region string) (Result, error) {
 	return res, nil
 }
 
-// openCIDR returns the first world-open CIDR in the rule, or "".
 func openCIDR(v4 []ec2types.IpRange, v6 []ec2types.Ipv6Range) string {
 	for _, r := range v4 {
 		if deref(r.CidrIp) == "0.0.0.0/0" {

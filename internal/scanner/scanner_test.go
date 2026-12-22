@@ -6,7 +6,6 @@ import (
 	"testing"
 )
 
-// Guarantees the auditor can never call a mutating AWS API.
 func TestClientInterfacesAreReadOnly(t *testing.T) {
 	for _, typ := range []reflect.Type{
 		reflect.TypeOf((*EC2API)(nil)).Elem(),

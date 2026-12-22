@@ -10,7 +10,6 @@ import (
 	s3ctypes "github.com/aws/aws-sdk-go-v2/service/s3control/types"
 )
 
-// page returns queued[*i] and advances; the last page repeats if the queue is exhausted.
 func page[T any](queued []*T, i *int) *T {
 	if len(queued) == 0 {
 		return new(T)
@@ -22,8 +21,6 @@ func page[T any](queued []*T, i *int) *T {
 	return p
 }
 
-// fakeEC2 returns queued pages in order per method; set err to fail a method.
-// Tests assert paging via the *Calls counters.
 type fakeEC2 struct {
 	Instances []*ec2.DescribeInstancesOutput
 	SGs       []*ec2.DescribeSecurityGroupsOutput
@@ -68,15 +65,12 @@ func (f *fakeEC2) DescribeRegions(_ context.Context, _ *ec2.DescribeRegionsInput
 	return page(f.Regions, &f.r), nil
 }
 
-// fakeS3 serves ListBuckets as queued pages; per-bucket calls are keyed by bucket name.
-// A missing key returns an empty output; an Err entry takes precedence.
 type fakeS3 struct {
 	AccountPAB    *s3ctypes.PublicAccessBlockConfiguration
 	AccountPABErr error
 
-	Buckets    []*s3.ListBucketsOutput
-	BucketsErr error
-	// BucketsErrOnCall, when > 0, limits BucketsErr to that 1-based ListBuckets call.
+	Buckets          []*s3.ListBucketsOutput
+	BucketsErr       error
 	BucketsErrOnCall int
 
 	Location    map[string]*s3.GetBucketLocationOutput
@@ -100,7 +94,6 @@ func (f *fakeS3) ListBuckets(_ context.Context, _ *s3.ListBucketsInput, _ ...fun
 	return page(f.Buckets, &f.b), nil
 }
 
-// perBucket resolves a keyed response/error pair for the bucket in the input.
 func perBucket[T any](bucket *string, out map[string]*T, errs map[string]error) (*T, error) {
 	name := deref(bucket)
 	if err := errs[name]; err != nil {
@@ -128,7 +121,6 @@ func (f *fakeS3) GetBucketTagging(_ context.Context, in *s3.GetBucketTaggingInpu
 	return perBucket(in.Bucket, f.Tagging, f.TaggingErr)
 }
 
-// Compile-time checks that the fakes satisfy the interfaces.
 var (
 	_ EC2API = (*fakeEC2)(nil)
 	_ S3API  = (*fakeS3)(nil)

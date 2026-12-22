@@ -52,7 +52,6 @@ func newServeCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			// Fail fast on bad credentials, like scan does.
 			if _, err := sts.NewFromConfig(cfg).GetCallerIdentity(ctx, &sts.GetCallerIdentityInput{}); err != nil {
 				return fmt.Errorf("credenciais ausentes ou expiradas: %w", err)
 			}

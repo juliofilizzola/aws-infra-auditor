@@ -54,7 +54,7 @@ func TestListReports_SortedDesc(t *testing.T) {
 	old := writeReport(t, dir, t0)
 	nw := writeReport(t, dir, t0.Add(time.Hour))
 	os.WriteFile(filepath.Join(dir, "report-20260101-100000.html"), nil, 0o644)
-	os.WriteFile(filepath.Join(dir, "report-bad.json"), []byte("{"), 0o644) // skipped
+	os.WriteFile(filepath.Join(dir, "report-bad.json"), []byte("{"), 0o644)
 	w := do(New(dir, noScan, nil), "GET", "/api/reports", "")
 	var got []struct{ ID string }
 	if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &got) != nil || len(got) != 2 || got[0].ID != nw || got[1].ID != old {
@@ -271,7 +271,7 @@ func TestScanPanicMarksFailed(t *testing.T) {
 	if s.Error != "internal error" {
 		t.Fatalf("%+v", s)
 	}
-	startScan(t, h) // running flag must have been reset
+	startScan(t, h)
 }
 
 func TestCrossOriginRejectedWithJSON(t *testing.T) {
