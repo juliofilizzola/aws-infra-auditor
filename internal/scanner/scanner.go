@@ -31,7 +31,6 @@ type EC2API interface {
 }
 
 type S3API interface {
-	// GetAccountPublicAccessBlock is s3control's GetPublicAccessBlock: the account-wide setting.
 	GetAccountPublicAccessBlock(context.Context, *s3control.GetPublicAccessBlockInput, ...func(*s3control.Options)) (*s3control.GetPublicAccessBlockOutput, error)
 	ListBuckets(context.Context, *s3.ListBucketsInput, ...func(*s3.Options)) (*s3.ListBucketsOutput, error)
 	GetBucketLocation(context.Context, *s3.GetBucketLocationInput, ...func(*s3.Options)) (*s3.GetBucketLocationOutput, error)
