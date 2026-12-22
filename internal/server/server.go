@@ -43,7 +43,11 @@ func New(reportsDir string, scan ScanFunc, allowedHosts []string) http.Handler {
 	m.HandleFunc("GET /api/diff", s.diff)
 	m.HandleFunc("POST /api/scans", s.postScan)
 	m.HandleFunc("GET /api/scans/{id}", s.getScan)
-	return hostGuard(allowedHosts, http.NewCrossOriginProtection().Handler(m))
+	cop := http.NewCrossOriginProtection()
+	cop.SetDenyHandler(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		writeErr(w, 403, "cross-origin request rejected")
+	}))
+	return hostGuard(allowedHosts, cop.Handler(m))
 }
 
 // hostGuard rejects any Host (port ignored) outside loopback and extra.
