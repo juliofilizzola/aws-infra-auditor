@@ -70,6 +70,8 @@ func (f *fakeEC2) DescribeRegions(_ context.Context, _ *ec2.DescribeRegionsInput
 type fakeS3 struct {
 	Buckets    []*s3.ListBucketsOutput
 	BucketsErr error
+	// BucketsErrOnCall, when > 0, limits BucketsErr to that 1-based ListBuckets call.
+	BucketsErrOnCall int
 
 	Location    map[string]*s3.GetBucketLocationOutput
 	LocationErr map[string]error
@@ -86,7 +88,7 @@ type fakeS3 struct {
 
 func (f *fakeS3) ListBuckets(_ context.Context, _ *s3.ListBucketsInput, _ ...func(*s3.Options)) (*s3.ListBucketsOutput, error) {
 	f.BucketsCalls++
-	if f.BucketsErr != nil {
+	if f.BucketsErr != nil && (f.BucketsErrOnCall == 0 || f.BucketsErrOnCall == f.BucketsCalls) {
 		return nil, f.BucketsErr
 	}
 	return page(f.Buckets, &f.b), nil
