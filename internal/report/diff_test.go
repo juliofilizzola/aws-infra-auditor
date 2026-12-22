@@ -11,7 +11,6 @@ func f(id string, s finding.Severity) finding.Finding {
 	return finding.Finding{RuleID: id, Severity: s, Service: "sg", Region: "r", ResourceID: "x", Message: "m"}
 }
 
-// rep is a clean scan of region "r".
 func rep(fs ...finding.Finding) finding.Report {
 	return finding.Report{Regions: []string{"r"}, Findings: fs}
 }
