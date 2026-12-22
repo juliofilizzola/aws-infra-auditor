@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>AWS Infra Auditor - {{.AccountID}}</title>
+<style>
+body{font-family:sans-serif;margin:2rem;color:#111}
+table{border-collapse:collapse;width:100%;margin-bottom:2rem}
+th,td{border:1px solid #ddd;padding:.4rem .6rem;text-align:left;font-size:.9rem}
+th{background:#f3f4f6}
+.cards{display:flex;gap:1rem;margin-bottom:2rem}
+.card{border-left:6px solid;padding:.5rem 1rem;background:#f9fafb}
+.card b{font-size:1.5rem;display:block}
+.sev{font-weight:bold}
+</style>
+</head>
+<body>
+<h1>AWS Infra Auditor</h1>
+<p>Conta: {{.AccountID}} | Regiões: {{range $i, $r := .Regions}}{{if $i}}, {{end}}{{$r}}{{end}} | Gerado em: {{.Date}}</p>
+
+<h2>Resumo</h2>
+<div class="cards">
+{{range .Severity}}<div class="card" style="border-color:{{.Color}}"><b>{{.Count}}</b>{{.Name}}</div>
+{{end}}</div>
+
+<h2>Findings</h2>
+{{if .Items}}<table>
+<tr><th>Severidade</th><th>Regra</th><th>Serviço</th><th>Região</th><th>Recurso</th><th>Mensagem</th></tr>
+{{range .Items}}<tr><td class="sev" style="color:{{.SevColor}}">{{.SevName}}</td><td>{{.RuleID}}</td><td>{{.Service}}</td><td>{{.Region}}</td><td>{{.ResourceID}}</td><td>{{.Message}}</td></tr>
+{{end}}</table>{{else}}<p>Nenhum problema encontrado</p>{{end}}
+
+<h2>Inventário</h2>
+{{if .Inventory}}<table>
+<tr><th>Serviço</th><th>Tipo</th><th>ID</th><th>Região</th><th>Estado</th><th>Tags</th></tr>
+{{range .Inventory}}<tr><td>{{.Service}}</td><td>{{.Type}}</td><td>{{.ID}}</td><td>{{.Region}}</td><td>{{.State}}</td><td>{{.Tags}}</td></tr>
+{{end}}</table>{{else}}<p>Nenhum recurso inventariado</p>{{end}}
+
+<h2>Erros de scan</h2>
+{{if .Errors}}<table>
+<tr><th>Scanner</th><th>Região</th><th>Mensagem</th></tr>
+{{range .Errors}}<tr><td>{{.Scanner}}</td><td>{{.Region}}</td><td>{{.Message}}</td></tr>
+{{end}}</table>{{else}}<p>Nenhum erro</p>{{end}}
+</body>
+</html>
