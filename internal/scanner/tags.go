@@ -26,7 +26,6 @@ func deref(s *string) string {
 	return *s
 }
 
-// MissingTags returns TAG-001 for r, or nil when every required tag has a non-empty value.
 func MissingTags(r finding.Resource, required []string) *finding.Finding {
 	var missing []string
 	for _, k := range required {
