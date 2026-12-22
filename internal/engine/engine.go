@@ -23,8 +23,6 @@ type Options struct {
 	Now         func() time.Time // default time.Now
 }
 
-// safeScan turns a panic into an error: scanners run in their own goroutines,
-// where a panic would end the whole process, API included.
 func safeScan(ctx context.Context, s scanner.Scanner, region string) (res scanner.Result, err error) {
 	defer func() {
 		if p := recover(); p != nil {
