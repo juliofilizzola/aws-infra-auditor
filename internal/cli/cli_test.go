@@ -122,7 +122,6 @@ func TestScanClearCacheNeedsRedis(t *testing.T) {
 	}
 }
 
-// Both commands must hand their own cache scope to the scan.
 func TestCommandsUseTheirCacheScope(t *testing.T) {
 	m := miniredis.RunT(t)
 	t.Setenv("REDIS_URL", "redis://"+m.Addr())
