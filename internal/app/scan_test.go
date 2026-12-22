@@ -88,6 +88,24 @@ func TestResolveRegions(t *testing.T) {
 	}
 }
 
+func TestResolveRegionsAllEdgeCases(t *testing.T) {
+	ctx := context.Background()
+	// "all" with no home region must fail before any SDK call.
+	if _, err := ResolveRegions(ctx, "all", "", emptyEC2{}); err == nil || !strings.Contains(err.Error(), "no region configured") {
+		t.Errorf("want no-region error, got %v", err)
+	}
+	// zero usable regions is an error, not an empty scan.
+	if _, err := ResolveRegions(ctx, "all", "us-east-1", emptyEC2{}); err == nil || !strings.Contains(err.Error(), "no regions") {
+		t.Errorf("want no-regions error, got %v", err)
+	}
+	// case-insensitive.
+	fake := emptyEC2{regions: []ec2types.Region{{RegionName: aws.String("us-east-1"), OptInStatus: aws.String("opt-in-not-required")}}}
+	got, err := ResolveRegions(ctx, "ALL", "us-east-1", fake)
+	if err != nil || !reflect.DeepEqual(got, []string{"us-east-1"}) {
+		t.Errorf("got %v, %v", got, err)
+	}
+}
+
 func TestSplitList(t *testing.T) {
 	got := SplitList(" Owner, ,Environment,Owner ")
 	if !reflect.DeepEqual(got, []string{"Owner", "Environment"}) {
@@ -102,15 +120,16 @@ func TestScanWritesFilesAndHandlesAuth(t *testing.T) {
 	cfg := aws.Config{Region: "us-east-1"}
 	p := ScanParams{OutDir: dir, Formats: []string{"json", "html"}}
 
-	rep, jsonPath, err := scan(context.Background(), cfg, p, fakeSTS{}, ef, sf)
+	rep, files, err := scan(context.Background(), cfg, p, fakeSTS{}, ef, sf)
 	if err != nil {
 		t.Fatal(err)
 	}
 	want := filepath.Join(dir, ReportID(rep.GeneratedAt)+".json")
-	if jsonPath != want || rep.AccountID != "123456789012" {
-		t.Errorf("jsonPath %q account %q", jsonPath, rep.AccountID)
+	wantHTML := strings.TrimSuffix(want, "json") + "html"
+	if !reflect.DeepEqual(files, []string{want, wantHTML}) || rep.AccountID != "123456789012" {
+		t.Errorf("files %v account %q", files, rep.AccountID)
 	}
-	for _, f := range []string{want, strings.TrimSuffix(want, "json") + "html"} {
+	for _, f := range files {
 		if _, err := os.Stat(f); err != nil {
 			t.Error(err)
 		}
