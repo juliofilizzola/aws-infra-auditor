@@ -1,4 +1,3 @@
-// Package finding holds the domain model shared by scanners, engine and reports.
 package finding
 
 import (
@@ -54,7 +53,7 @@ func (s *Severity) UnmarshalJSON(b []byte) error {
 type Finding struct {
 	RuleID     string   `json:"rule_id"`
 	Severity   Severity `json:"severity"`
-	Service    string   `json:"service"` // "ec2", "sg", "ebs", "s3"
+	Service    string   `json:"service"`
 	Region     string   `json:"region"`
 	ResourceID string   `json:"resource_id"`
 	Message    string   `json:"message"`
@@ -70,7 +69,7 @@ func (f Finding) Key() string {
 
 type Resource struct {
 	Service string            `json:"service"`
-	Type    string            `json:"type"` // "instance", "volume", "security-group", "bucket"
+	Type    string            `json:"type"`
 	ID      string            `json:"id"`
 	Region  string            `json:"region"`
 	State   string            `json:"state,omitempty"`
@@ -87,7 +86,7 @@ type Report struct {
 	GeneratedAt time.Time      `json:"generated_at"`
 	AccountID   string         `json:"account_id"`
 	Regions     []string       `json:"regions"`
-	Summary     map[string]int `json:"summary"` // count per severity
+	Summary     map[string]int `json:"summary"`
 	Findings    []Finding      `json:"findings"`
 	Resources   []Resource     `json:"resources"`
 	Errors      []ScanError    `json:"errors"`
