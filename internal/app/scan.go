@@ -146,7 +146,11 @@ func ResolveRegions(ctx context.Context, flag, home string, c scanner.EC2API) ([
 		sort.Strings(rs)
 		return rs, nil
 	}
-	return SplitList(flag), nil
+	rs := SplitList(flag)
+	if len(rs) == 0 {
+		return nil, fmt.Errorf("no valid region in --regions %q", flag)
+	}
+	return rs, nil
 }
 
 // SplitList splits on commas, trims, drops empties and duplicates, keeping order.
