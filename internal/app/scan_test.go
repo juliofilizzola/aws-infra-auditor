@@ -268,7 +268,6 @@ func TestCachedReportIsNotRewritten(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Read-only: writing it again, which truncates it first, would fail.
 	if err := os.Chmod(first[0], 0o400); err != nil {
 		t.Fatal(err)
 	}
