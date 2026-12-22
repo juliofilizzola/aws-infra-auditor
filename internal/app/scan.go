@@ -127,6 +127,13 @@ func writeReports(rep finding.Report, p ScanParams) ([]string, error) {
 	var files []string
 	for _, f := range p.Formats {
 		path := filepath.Join(p.OutDir, ReportID(rep.GeneratedAt)+"."+f)
+		if rep.Cached {
+			// Already on disk: writing it again would truncate a good report first.
+			if _, err := os.Stat(path); err == nil {
+				files = append(files, path)
+				continue
+			}
+		}
 		out, err := os.Create(path)
 		if err != nil {
 			return nil, err
