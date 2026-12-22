@@ -306,13 +306,12 @@ func TestWriteReportsNeverOverwrites(t *testing.T) {
 	}
 }
 
-// Scans in the same second get different IDs, and the cache must keep the ID really used.
 func TestScansInTheSameSecond(t *testing.T) {
 	ef := func(string) scanner.EC2API { return emptyEC2{} }
 	sf := func(string) scanner.S3API { return emptyS3{} }
 	p := ScanParams{OutDir: t.TempDir(), Formats: []string{"json"}, Cache: memCache{}}
 	ids := map[string]string{}
-	for range 2 { // the second round comes from the cache
+	for range 2 {
 		for _, user := range []string{"A", "B", "C"} {
 			rep, _, err := scan(context.Background(), aws.Config{Region: "us-east-1"}, p, fakeSTS{userID: user}, ef, sf)
 			if err != nil {
