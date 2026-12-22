@@ -213,7 +213,7 @@ func TestS3_AccountPublicAccessBlock(t *testing.T) {
 	unset := apiErr("NoSuchPublicAccessBlockConfiguration")
 
 	for name, c := range map[string]struct {
-		bucketErr  error // nil: every flag on but RestrictPublicBuckets
+		bucketErr  error
 		account    *s3ctypes.PublicAccessBlockConfiguration
 		accountErr error
 		want       string
@@ -239,7 +239,6 @@ func TestS3_AccountPublicAccessBlock(t *testing.T) {
 		}
 	}
 
-	// Without the permission the buckets are still audited, and the error is reported.
 	f := goodS3()
 	f.AccountPABErr = apiErr("AccessDenied")
 	res, err, _ := scanS3(t, f, nil)
