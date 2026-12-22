@@ -106,6 +106,17 @@ func TestResolveRegionsAllEdgeCases(t *testing.T) {
 	}
 }
 
+func TestResolveRegionsEmptyExplicitList(t *testing.T) {
+	// A flag with only commas/blanks must fail, with or without a home region.
+	for _, flag := range []string{",", " , ", ",,"} {
+		for _, home := range []string{"", "us-east-1"} {
+			if _, err := ResolveRegions(context.Background(), flag, home, emptyEC2{}); err == nil || !strings.Contains(err.Error(), "no valid region") {
+				t.Errorf("flag %q home %q: want no-valid-region error, got %v", flag, home, err)
+			}
+		}
+	}
+}
+
 func TestSplitList(t *testing.T) {
 	got := SplitList(" Owner, ,Environment,Owner ")
 	if !reflect.DeepEqual(got, []string{"Owner", "Environment"}) {
