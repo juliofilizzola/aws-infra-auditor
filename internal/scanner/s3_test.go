@@ -127,21 +127,20 @@ func TestS3_NoTagSet(t *testing.T) {
 
 func TestS3_BucketRegionResolution(t *testing.T) {
 	f := goodS3()
-	f.Buckets = []*s3.ListBucketsOutput{bucketsOut(nil, "a", "b", "c")}
+	f.Buckets = []*s3.ListBucketsOutput{bucketsOut(nil, "a", "b", "c", "c2")}
 	f.Location = map[string]*s3.GetBucketLocationOutput{
 		"a": {LocationConstraint: ""},
 		"b": {LocationConstraint: "EU"},
-		"c": {LocationConstraint: "sa-east-1"},
+		"c": {LocationConstraint: "sa-east-1"}, "c2": {LocationConstraint: "sa-east-1"},
 	}
 	res, err, regions := scanS3(t, f, []string{"Owner"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Factory call 0 is the home region for ListBuckets, then one per bucket.
-	if got := strings.Join(regions[1:], ","); got != "us-east-1,eu-west-1,sa-east-1" {
+	if got := strings.Join(regions, ","); got != "us-east-1,eu-west-1,sa-east-1" {
 		t.Fatalf("factory regions = %v", regions)
 	}
-	want := map[string]string{"a": "us-east-1", "b": "eu-west-1", "c": "sa-east-1"}
+	want := map[string]string{"a": "us-east-1", "b": "eu-west-1", "c": "sa-east-1", "c2": "sa-east-1"}
 	for _, r := range res.Resources {
 		if r.Region != want[r.ID] {
 			t.Errorf("resource %s region %s, want %s", r.ID, r.Region, want[r.ID])
