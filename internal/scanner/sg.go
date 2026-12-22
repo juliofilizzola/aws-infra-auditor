@@ -47,7 +47,7 @@ func (s *sgScanner) Scan(ctx context.Context, region string) (Result, error) {
 					RuleID: rule, Severity: sev, Service: "sg", Region: region, ResourceID: id, Message: msg,
 				})
 			}
-			seen := map[string]bool{} // dedup per port and protocol across rules and IP families
+			seen := map[string]bool{}
 			allTraffic := false
 			for _, perm := range sg.IpPermissions {
 				cidr := openCIDR(perm.IpRanges, perm.Ipv6Ranges)
@@ -67,7 +67,7 @@ func (s *sgScanner) Scan(ctx context.Context, region string) (Result, error) {
 					for port, sev := range sensitivePorts {
 						name := fmt.Sprint(port)
 						if proto == "udp" {
-							if port != 11211 { // memcached is the only one here that is served over UDP
+							if port != 11211 {
 								continue
 							}
 							name += "/udp"
