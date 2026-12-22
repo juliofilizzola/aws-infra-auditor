@@ -13,10 +13,25 @@ import (
 	"aws-infra-auditor/internal/finding"
 	"aws-infra-auditor/internal/server"
 
+	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/config"
 	"github.com/aws/aws-sdk-go-v2/service/sts"
 	"github.com/spf13/cobra"
 )
+
+// apiScan is the scan the API runs, cached apart from the CLI's.
+func apiScan(cfg aws.Config) (server.ScanFunc, error) {
+	rc, err := openCache("web")
+	if err != nil {
+		return nil, err
+	}
+	return func(ctx context.Context, p app.ScanParams) (finding.Report, []string, error) {
+		if rc != nil {
+			p.Cache = rc
+		}
+		return scanFn(ctx, cfg, p)
+	}, nil
+}
 
 func newServeCmd() *cobra.Command {
 	var addr, dir string
@@ -42,18 +57,9 @@ func newServeCmd() *cobra.Command {
 			if _, err := sts.NewFromConfig(cfg).GetCallerIdentity(ctx, &sts.GetCallerIdentityInput{}); err != nil {
 				return fmt.Errorf("credenciais ausentes ou expiradas: %w", err)
 			}
-			rc, err := openCache("web")
+			run, err := apiScan(cfg)
 			if err != nil {
 				return err
-			}
-			if rc != nil {
-				defer rc.Close()
-			}
-			run := func(ctx context.Context, p app.ScanParams) (finding.Report, []string, error) {
-				if rc != nil {
-					p.Cache = rc
-				}
-				return app.Scan(ctx, cfg, p)
 			}
 			srv := &http.Server{
 				Addr: addr, Handler: server.New(dir, run, allowed),
