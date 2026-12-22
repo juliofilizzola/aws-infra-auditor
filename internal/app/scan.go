@@ -3,18 +3,16 @@ package app
 import (
 	"bytes"
 	"context"
-	"crypto/sha256"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
-	"slices"
 	"sort"
 	"strings"
 	"time"
 
+	"aws-infra-auditor/internal/cache"
 	"aws-infra-auditor/internal/engine"
 	"aws-infra-auditor/internal/finding"
 	"aws-infra-auditor/internal/report"
@@ -33,19 +31,7 @@ type ScanParams struct {
 	Formats      []string
 	OutDir       string
 	Concurrency  int
-	Cache        Cache
-}
-
-type Cache interface {
-	Get(ctx context.Context, key string) (finding.Report, bool)
-	Set(ctx context.Context, key string, r finding.Report)
-}
-
-func cacheKey(who *sts.GetCallerIdentityOutput, regions, tags []string) string {
-	principal, _, _ := strings.Cut(aws.ToString(who.UserId), ":")
-	b, _ := json.Marshal([]any{aws.ToString(who.Account), principal,
-		slices.Sorted(slices.Values(regions)), slices.Sorted(slices.Values(tags))})
-	return fmt.Sprintf("%x", sha256.Sum256(b))
+	Cache        *cache.Service
 }
 
 type IdentityAPI interface {
@@ -85,12 +71,9 @@ func scan(ctx context.Context, cfg aws.Config, p ScanParams, id IdentityAPI, ef 
 	if err != nil {
 		return zero, nil, err
 	}
-	key := cacheKey(who, regions, p.RequiredTags)
-	if p.Cache != nil {
-		if rep, ok := p.Cache.Get(ctx, key); ok {
-			rep.Cached = true
-			return writeReports(rep, p)
-		}
+	key := cache.Key(aws.ToString(who.Account), aws.ToString(who.UserId), regions, p.RequiredTags)
+	if rep, ok := p.Cache.Get(ctx, key); ok {
+		return writeReports(rep, p)
 	}
 	home := cfg.Region
 	if home == "" {
@@ -109,9 +92,7 @@ func scan(ctx context.Context, cfg aws.Config, p ScanParams, id IdentityAPI, ef 
 		Concurrency: p.Concurrency,
 	})
 	rep, files, err := writeReports(rep, p)
-	if p.Cache != nil && len(rep.Errors) == 0 {
-		p.Cache.Set(ctx, key, rep)
-	}
+	p.Cache.Set(ctx, key, rep)
 	return rep, files, err
 }
 
