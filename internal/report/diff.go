@@ -14,7 +14,6 @@ type DiffResult struct {
 	Unverified int               `json:"unverified"`
 }
 
-// Diff compares findings by Key(), so a severity change alone is "unchanged".
 func Diff(old, new finding.Report) DiffResult {
 	oldM := map[string]finding.Finding{}
 	for _, f := range old.Findings {
@@ -59,7 +58,6 @@ func checked(r finding.Report, f finding.Finding) bool {
 	return global || slices.Contains(r.Regions, f.Region)
 }
 
-// Same order as the engine: severity desc, then Key().
 func sortFindings(fs []finding.Finding) {
 	sort.Slice(fs, func(i, j int) bool {
 		if fs[i].Severity != fs[j].Severity {
