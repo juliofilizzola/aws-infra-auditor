@@ -2,10 +2,13 @@
 package app
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
@@ -79,8 +82,7 @@ func scan(ctx context.Context, cfg aws.Config, p ScanParams, id IdentityAPI, ef 
 	if p.Cache != nil {
 		if rep, ok := p.Cache.Get(ctx, key); ok {
 			rep.Cached = true
-			files, err := writeReports(rep, p)
-			return rep, files, err
+			return writeReports(rep, p)
 		}
 	}
 	// Global S3 needs a real home region even when the profile has none.
@@ -100,11 +102,10 @@ func scan(ctx context.Context, cfg aws.Config, p ScanParams, id IdentityAPI, ef 
 		},
 		Concurrency: p.Concurrency,
 	})
-	// A partial report would hide a fixed permission or a transient error for the whole TTL.
+	rep, files, err := writeReports(rep, p)
 	if p.Cache != nil && len(rep.Errors) == 0 {
 		p.Cache.Set(ctx, key, rep)
 	}
-	files, err := writeReports(rep, p)
 	return rep, files, err
 }
 
@@ -120,29 +121,51 @@ func ValidateFormats(fs []string) error {
 	return nil
 }
 
-func writeReports(rep finding.Report, p ScanParams) ([]string, error) {
+func writeReports(rep finding.Report, p ScanParams) (finding.Report, []string, error) {
 	if err := os.MkdirAll(p.OutDir, 0o755); err != nil {
-		return nil, err
+		return rep, nil, err
 	}
-	var files []string
+	for {
+		files, err := writeNew(rep, p)
+		if !errors.Is(err, fs.ErrExist) {
+			return rep, files, err
+		}
+		rep.GeneratedAt = rep.GeneratedAt.Add(time.Second)
+	}
+}
+
+func writeNew(rep finding.Report, p ScanParams) (files []string, err error) {
+	var created []string
+	defer func() {
+		if err != nil {
+			for _, f := range created {
+				os.Remove(f)
+			}
+		}
+	}()
 	for _, f := range p.Formats {
 		path := filepath.Join(p.OutDir, ReportID(rep.GeneratedAt)+"."+f)
-		if rep.Cached {
-			// Already on disk: writing it again would truncate a good report first.
-			if _, err := os.Stat(path); err == nil {
+		var buf bytes.Buffer
+		if f == "json" {
+			err = report.WriteJSON(&buf, rep)
+		} else {
+			err = report.WriteHTML(&buf, rep)
+		}
+		if err != nil {
+			return nil, err
+		}
+		out, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o666)
+		if errors.Is(err, fs.ErrExist) {
+			if old, rerr := os.ReadFile(path); rerr == nil && bytes.Equal(old, buf.Bytes()) {
 				files = append(files, path)
 				continue
 			}
 		}
-		out, err := os.Create(path)
 		if err != nil {
 			return nil, err
 		}
-		if f == "json" {
-			err = report.WriteJSON(out, rep)
-		} else {
-			err = report.WriteHTML(out, rep)
-		}
+		created = append(created, path)
+		_, err = out.Write(buf.Bytes())
 		if cerr := out.Close(); err == nil {
 			err = cerr
 		}
