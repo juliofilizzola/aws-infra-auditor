@@ -3,14 +3,17 @@ package app
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
 	"aws-infra-auditor/internal/finding"
+	"aws-infra-auditor/internal/report"
 	"aws-infra-auditor/internal/scanner"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
@@ -274,5 +277,55 @@ func TestCachedReportIsNotRewritten(t *testing.T) {
 	rep, again, err := scan(context.Background(), cfg, p, fakeSTS{}, ef, sf)
 	if err != nil || !rep.Cached || !reflect.DeepEqual(first, again) {
 		t.Fatalf("err=%v cached=%v first=%v again=%v", err, rep.Cached, first, again)
+	}
+}
+
+func TestWriteReportsNeverOverwrites(t *testing.T) {
+	at := time.Date(2026, 1, 1, 10, 0, 0, 0, time.UTC)
+	p := ScanParams{OutDir: t.TempDir(), Formats: []string{"json", "html"}}
+	var wg sync.WaitGroup
+	for i := range 5 {
+		wg.Go(func() {
+			if _, _, err := writeReports(finding.Report{GeneratedAt: at, AccountID: fmt.Sprint(i)}, p); err != nil {
+				t.Error(err)
+			}
+		})
+	}
+	wg.Wait()
+	files, _ := filepath.Glob(filepath.Join(p.OutDir, "*.json"))
+	accounts := map[string]bool{}
+	for _, f := range files {
+		r, err := report.ReadJSON(f)
+		if err != nil || ReportID(r.GeneratedAt)+".json" != filepath.Base(f) {
+			t.Errorf("%s: err=%v generated_at=%v", f, err, r.GeneratedAt)
+		}
+		accounts[r.AccountID] = true
+	}
+	if len(accounts) != 5 {
+		t.Fatalf("reports lost, kept only %v", accounts)
+	}
+}
+
+// Scans in the same second get different IDs, and the cache must keep the ID really used.
+func TestScansInTheSameSecond(t *testing.T) {
+	ef := func(string) scanner.EC2API { return emptyEC2{} }
+	sf := func(string) scanner.S3API { return emptyS3{} }
+	p := ScanParams{OutDir: t.TempDir(), Formats: []string{"json"}, Cache: memCache{}}
+	ids := map[string]string{}
+	for range 2 { // the second round comes from the cache
+		for _, user := range []string{"A", "B", "C"} {
+			rep, _, err := scan(context.Background(), aws.Config{Region: "us-east-1"}, p, fakeSTS{userID: user}, ef, sf)
+			if err != nil {
+				t.Fatal(err)
+			}
+			id := ReportID(rep.GeneratedAt)
+			if owner, ok := ids[id]; ok && owner != user {
+				t.Fatalf("%s used by %s and %s", id, owner, user)
+			}
+			ids[id] = user
+		}
+	}
+	if len(ids) != 3 {
+		t.Fatalf("want one report per user, got %v", ids)
 	}
 }
