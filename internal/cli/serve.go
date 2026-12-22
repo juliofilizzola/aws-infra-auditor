@@ -19,7 +19,6 @@ import (
 	"github.com/spf13/cobra"
 )
 
-// apiScan is the scan the API runs, cached apart from the CLI's.
 func apiScan(cfg aws.Config) (server.ScanFunc, error) {
 	rc, err := openCache("web")
 	if err != nil {
