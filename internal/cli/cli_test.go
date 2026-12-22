@@ -14,6 +14,7 @@ import (
 	"aws-infra-auditor/internal/finding"
 
 	"aws-infra-auditor/internal/report"
+	"github.com/alicebob/miniredis/v2"
 	"github.com/aws/aws-sdk-go-v2/aws"
 )
 
@@ -93,5 +94,30 @@ func TestScanPrintsAllFilePaths(t *testing.T) {
 	out, code := execute("scan", "--format", "json,html")
 	if code != 0 || !strings.Contains(out, "/o/r.json") || !strings.Contains(out, "/o/r.html") {
 		t.Errorf("code %d out %q", code, out)
+	}
+}
+
+func TestScanClearCache(t *testing.T) {
+	m := miniredis.RunT(t)
+	t.Setenv("REDIS_URL", "redis://"+m.Addr())
+	stubScan(t, finding.Report{Cached: true}, nil)
+	m.Set("auditor:cli:x", "{}")
+	m.Set("auditor:web:x", "{}")
+	if out, code := execute("scan"); code != 0 || !m.Exists("auditor:cli:x") || !strings.Contains(out, "from cache") {
+		t.Errorf("plain scan: code %d out %q", code, out)
+	}
+	if out, code := execute("scan", "--clear-cache"); code != 0 || m.Exists("auditor:cli:x") || !m.Exists("auditor:web:x") {
+		t.Errorf("clear: code %d out %q keys %v", code, out, m.Keys())
+	}
+}
+
+func TestScanClearCacheNeedsRedis(t *testing.T) {
+	t.Setenv("REDIS_URL", "")
+	stubScan(t, finding.Report{}, nil)
+	if out, code := execute("scan", "--clear-cache"); code != 1 || !strings.Contains(out, "REDIS_URL") {
+		t.Errorf("code %d out %q", code, out)
+	}
+	if out, code := execute("scan"); code != 0 {
+		t.Errorf("scan without redis: code %d out %q", code, out)
 	}
 }
