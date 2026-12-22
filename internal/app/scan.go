@@ -59,10 +59,15 @@ func scan(ctx context.Context, cfg aws.Config, p ScanParams, id IdentityAPI, ef 
 	if err != nil {
 		return zero, nil, err
 	}
+	// Global S3 needs a real home region even when the profile has none.
+	home := cfg.Region
+	if home == "" {
+		home = regions[0]
+	}
 	rep := engine.Run(ctx, engine.Options{
 		AccountID:  aws.ToString(who.Account),
 		Regions:    regions,
-		HomeRegion: cfg.Region,
+		HomeRegion: home,
 		Scanners: []scanner.Scanner{
 			scanner.NewSGScanner(ef, p.RequiredTags),
 			scanner.NewEBSScanner(ef, p.RequiredTags),
