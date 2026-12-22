@@ -11,7 +11,6 @@ import (
 	"github.com/spf13/cobra"
 )
 
-// scanFn is swapped in tests so they never touch AWS.
 var scanFn = app.Scan
 
 func openCache(scope string) (*cache.Redis, error) {
@@ -35,7 +34,6 @@ func newScanCmd() *cobra.Command {
 				Regions: regions, RequiredTags: app.SplitList(tags),
 				Formats: app.SplitList(formats), OutDir: out, Concurrency: conc,
 			}
-			// Flag problems are usage errors: cobra prints usage for them.
 			if err := app.ValidateFormats(p.Formats); err != nil {
 				return err
 			}
