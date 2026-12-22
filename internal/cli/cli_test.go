@@ -121,3 +121,30 @@ func TestScanClearCacheNeedsRedis(t *testing.T) {
 		t.Errorf("scan without redis: code %d out %q", code, out)
 	}
 }
+
+// Both commands must hand their own cache scope to the scan.
+func TestCommandsUseTheirCacheScope(t *testing.T) {
+	m := miniredis.RunT(t)
+	t.Setenv("REDIS_URL", "redis://"+m.Addr())
+	old := scanFn
+	t.Cleanup(func() { scanFn = old })
+	scanFn = func(ctx context.Context, _ aws.Config, p app.ScanParams) (finding.Report, []string, error) {
+		if p.Cache == nil {
+			t.Error("scan got no cache")
+		} else {
+			p.Cache.Set(ctx, "k", finding.Report{})
+		}
+		return finding.Report{}, nil, nil
+	}
+	if out, code := execute("scan"); code != 0 || !m.Exists("auditor:cli:k") {
+		t.Errorf("cli: code %d out %q keys %v", code, out, m.Keys())
+	}
+	m.FlushAll()
+	run, err := apiScan(aws.Config{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := run(context.Background(), app.ScanParams{}); err != nil || !m.Exists("auditor:web:k") {
+		t.Errorf("api: err %v keys %v", err, m.Keys())
+	}
+}
