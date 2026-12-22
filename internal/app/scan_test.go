@@ -258,3 +258,22 @@ func TestScanWithErrorsIsNotCached(t *testing.T) {
 		t.Fatalf("err=%v errors=%v cached=%d", err, rep.Errors, len(c))
 	}
 }
+
+func TestCachedReportIsNotRewritten(t *testing.T) {
+	ef := func(string) scanner.EC2API { return emptyEC2{} }
+	sf := func(string) scanner.S3API { return emptyS3{} }
+	p := ScanParams{OutDir: t.TempDir(), Formats: []string{"json"}, Cache: memCache{}}
+	cfg := aws.Config{Region: "us-east-1"}
+	_, first, err := scan(context.Background(), cfg, p, fakeSTS{}, ef, sf)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Read-only: writing it again, which truncates it first, would fail.
+	if err := os.Chmod(first[0], 0o400); err != nil {
+		t.Fatal(err)
+	}
+	rep, again, err := scan(context.Background(), cfg, p, fakeSTS{}, ef, sf)
+	if err != nil || !rep.Cached || !reflect.DeepEqual(first, again) {
+		t.Fatalf("err=%v cached=%v first=%v again=%v", err, rep.Cached, first, again)
+	}
+}
