@@ -152,7 +152,6 @@ func TestSG_MemcachedOverUDP(t *testing.T) {
 			perm("udp", 0, 65535, "0.0.0.0/0", ""),
 			perm("tcp", 11211, 11211, "0.0.0.0/0", ""))),
 	}})
-	// Two findings: closing only one protocol must not hide the other.
 	if len(res.Findings) != 2 || res.Findings[0].Severity != finding.Critical ||
 		res.Findings[0].Message != "port 11211/udp open to 0.0.0.0/0" || res.Findings[1].Message != "port 11211 open to 0.0.0.0/0" {
 		t.Fatalf("findings = %+v", res.Findings)
