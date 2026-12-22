@@ -34,7 +34,7 @@ func (s *s3Scanner) Scan(ctx context.Context, region string) (Result, error) {
 	for p.HasMorePages() {
 		out, err := p.NextPage(ctx)
 		if err != nil {
-			return res, err
+			return res, errors.Join(append(errs, err)...) // keep earlier per-bucket errors
 		}
 		for _, b := range out.Buckets {
 			name := deref(b.Name)
