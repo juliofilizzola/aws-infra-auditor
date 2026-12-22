@@ -1,4 +1,3 @@
-// Package cli wires the cobra commands.
 package cli
 
 import (
@@ -14,7 +13,6 @@ func newRoot() *cobra.Command {
 	return root
 }
 
-// Execute runs the CLI and returns the exit code.
 func Execute() int { return run(newRoot()) }
 
 func run(root *cobra.Command) int {
