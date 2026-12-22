@@ -179,6 +179,22 @@ func TestS3_BucketAccessDenied(t *testing.T) {
 	if len(byRule(res, "S3-001")) != 1 {
 		t.Fatalf("findings = %v", res.Findings)
 	}
+	for _, r := range res.Resources {
+		if r.ID == "first" {
+			t.Fatalf("failed bucket present in resources: %+v", r)
+		}
+	}
+}
+
+func TestS3_PaginationErrorKeepsBucketErrors(t *testing.T) {
+	f := goodS3()
+	f.Buckets = []*s3.ListBucketsOutput{bucketsOut(aws.String("t"), "bad"), bucketsOut(nil, "b")}
+	f.PABErr = map[string]error{"bad": apiErr("AccessDenied")}
+	f.BucketsErr, f.BucketsErrOnCall = errors.New("page2 boom"), 2
+	_, err, _ := scanS3(t, f, nil)
+	if err == nil || !strings.Contains(err.Error(), "bucket bad") || !strings.Contains(err.Error(), "page2 boom") {
+		t.Fatalf("err = %v", err)
+	}
 }
 
 func TestS3_ListBucketsFails(t *testing.T) {
