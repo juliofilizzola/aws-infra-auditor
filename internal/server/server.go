@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"io/fs"
+	"mime"
+	"net"
 	"net/http"
 	"path/filepath"
 	"regexp"
@@ -29,7 +31,8 @@ type srv struct {
 }
 
 // New builds the API handler. Reports are read from reportsDir.
-func New(reportsDir string, scan ScanFunc) http.Handler {
+// Requests whose Host is not loopback or in allowedHosts get 403 (DNS rebinding).
+func New(reportsDir string, scan ScanFunc, allowedHosts []string) http.Handler {
 	s := &srv{dir: reportsDir, scan: scan, scans: &scans{byID: map[string]*scanState{}}}
 	m := http.NewServeMux()
 	m.HandleFunc("GET /api/health", func(w http.ResponseWriter, _ *http.Request) {
@@ -40,7 +43,26 @@ func New(reportsDir string, scan ScanFunc) http.Handler {
 	m.HandleFunc("GET /api/diff", s.diff)
 	m.HandleFunc("POST /api/scans", s.postScan)
 	m.HandleFunc("GET /api/scans/{id}", s.getScan)
-	return m
+	return hostGuard(allowedHosts, http.NewCrossOriginProtection().Handler(m))
+}
+
+// hostGuard rejects any Host (port ignored) outside loopback and extra.
+func hostGuard(extra []string, next http.Handler) http.Handler {
+	ok := map[string]bool{"localhost": true, "127.0.0.1": true, "::1": true}
+	for _, h := range extra {
+		ok[strings.ToLower(strings.TrimSpace(h))] = true
+	}
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		h := r.Host
+		if hh, _, err := net.SplitHostPort(h); err == nil {
+			h = hh
+		}
+		if !ok[strings.ToLower(strings.Trim(h, "[]"))] {
+			writeErr(w, 403, "host not allowed")
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
 }
 
 func writeJSON(w http.ResponseWriter, code int, v any) {
@@ -130,6 +152,11 @@ func (s *srv) diff(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *srv) postScan(w http.ResponseWriter, r *http.Request) {
+	// Blocks "simple" cross-site POSTs (text/plain forms) that skip CORS preflight.
+	if mt, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type")); mt != "application/json" {
+		writeErr(w, 415, "Content-Type must be application/json")
+		return
+	}
 	var body struct {
 		Regions      string   `json:"regions"`
 		RequiredTags []string `json:"required_tags"`
