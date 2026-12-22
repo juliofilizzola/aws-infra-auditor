@@ -26,8 +26,6 @@ func NewS3Scanner(f S3Factory, accountID string, requiredTags []string) Scanner 
 func (s *s3Scanner) Name() string { return "s3" }
 func (s *s3Scanner) Global() bool { return true }
 
-// Scan lists buckets via the home region, then audits each in its own region.
-// A failing bucket is skipped and its error joined; the others are still audited.
 func (s *s3Scanner) Scan(ctx context.Context, region string) (Result, error) {
 	s.factory = onePerRegion(s.factory)
 	var res Result
@@ -41,7 +39,7 @@ func (s *s3Scanner) Scan(ctx context.Context, region string) (Result, error) {
 	for p.HasMorePages() {
 		out, err := p.NextPage(ctx)
 		if err != nil {
-			return res, errors.Join(append(errs, err)...) // keep earlier per-bucket errors
+			return res, errors.Join(append(errs, err)...)
 		}
 		for _, b := range out.Buckets {
 			name := deref(b.Name)
@@ -53,7 +51,6 @@ func (s *s3Scanner) Scan(ctx context.Context, region string) (Result, error) {
 	return res, errors.Join(errs...)
 }
 
-// scanBucket appends to res only when every call succeeded, so a failure never yields partial findings.
 func (s *s3Scanner) scanBucket(ctx context.Context, home S3API, account *s3types.PublicAccessBlockConfiguration, name string, res *Result) error {
 	loc, err := home.GetBucketLocation(ctx, &s3.GetBucketLocationInput{Bucket: &name})
 	if err != nil {
@@ -128,7 +125,6 @@ func (s *s3Scanner) accountBlock(ctx context.Context, c S3API) (*s3types.PublicA
 	}, nil
 }
 
-// bucketRegion maps GetBucketLocation's legacy values ("" and "EU") to real regions.
 func bucketRegion(c s3types.BucketLocationConstraint) string {
 	switch c {
 	case "":
