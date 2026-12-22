@@ -47,7 +47,9 @@ auditor serve --profile MEU_PERFIL --addr 127.0.0.1:8080 --reports-dir ./reports
 
 Rotas: `GET /api/health`, `GET /api/reports`, `GET /api/reports/{id}`, `GET /api/diff?old=&new=`, `POST /api/scans` e `GET /api/scans/{id}`. Só um scan roda por vez; cada scan gera `json` e `html` em `--reports-dir`. A API não tem CORS: o front chama `/api` pelo proxy do Vite (dev) ou do nginx (Docker).
 
-> **Aviso:** a API não tem autenticação e dispara scans com as credenciais de quem a iniciou. Por isso escuta só em `127.0.0.1` por padrão; não exponha a porta em rede aberta.
+> **Aviso:** a API não tem autenticação e dispara scans com as credenciais de quem a iniciou. Por isso escuta só em `127.0.0.1` por padrão; não exponha a porta em rede aberta. Como defesa contra DNS rebinding e CSRF vindos de páginas web, a API só aceita o cabeçalho `Host` `localhost`, `127.0.0.1` e `[::1]` (qualquer porta), exige `Content-Type: application/json` em `POST /api/scans` e recusa requisições cross-origin. Isso não substitui autenticação.
+>
+> Hosts extras entram com `--allowed-hosts h1,h2` (só o nome, sem porta). Dentro do Docker, o `serve` precisa de `--addr 0.0.0.0:8080 --allowed-hosts <nome-do-serviço>` (por exemplo `auditor`), senão o proxy do front recebe 403.
 
 ## Regras
 
