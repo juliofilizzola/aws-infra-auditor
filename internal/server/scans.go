@@ -11,19 +11,17 @@ import (
 	"aws-infra-auditor/internal/finding"
 )
 
-// ScanFunc runs one scan and returns the report and the written file paths.
 type ScanFunc func(ctx context.Context, p app.ScanParams) (finding.Report, []string, error)
 
 const scanTimeout = 30 * time.Minute
 
 type scanState struct {
 	ID       string `json:"id"`
-	Status   string `json:"status"` // running | done | failed
+	Status   string `json:"status"`
 	ReportID string `json:"report_id"`
 	Error    string `json:"error"`
 }
 
-// scans keeps every scan in memory (lost on restart); only one may run at a time.
 type scans struct {
 	mu      sync.Mutex
 	byID    map[string]*scanState
@@ -36,7 +34,6 @@ func newID() string {
 	return "scan-" + hex.EncodeToString(b)
 }
 
-// start returns false when a scan is already running.
 func (s *scans) start(run ScanFunc, p app.ScanParams) (scanState, bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -48,7 +45,6 @@ func (s *scans) start(run ScanFunc, p app.ScanParams) (scanState, bool) {
 	s.running = true
 	snap := *st
 	go func() {
-		// Not the request context: it ends when the handler returns.
 		ctx, cancel := context.WithTimeout(context.Background(), scanTimeout)
 		defer cancel()
 		defer func() {
