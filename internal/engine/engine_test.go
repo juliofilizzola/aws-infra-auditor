@@ -137,3 +137,14 @@ func TestRun_ConcurrencyLimit(t *testing.T) {
 		t.Fatalf("peak = %d, want <= 2", p)
 	}
 }
+
+func TestRun_PanicBecomesScanError(t *testing.T) {
+	bad := &fakeScanner{name: "sg", scan: func(string) (scanner.Result, error) { panic("bug") }}
+	good := &fakeScanner{name: "ebs", scan: func(r string) (scanner.Result, error) {
+		return scanner.Result{Findings: []finding.Finding{fnd("EBS-001", finding.Medium, r, "vol-1")}}, nil
+	}}
+	rep := Run(context.Background(), Options{Regions: []string{"us-east-1"}, Scanners: []scanner.Scanner{bad, good}})
+	if len(rep.Findings) != 1 || len(rep.Errors) != 1 || rep.Errors[0].Scanner != "sg" {
+		t.Fatalf("findings=%+v errors=%+v", rep.Findings, rep.Errors)
+	}
+}

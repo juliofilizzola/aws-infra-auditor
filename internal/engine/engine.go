@@ -3,6 +3,9 @@ package engine
 
 import (
 	"context"
+	"errors"
+	"log"
+	"runtime/debug"
 	"sort"
 	"sync"
 	"time"
@@ -18,6 +21,16 @@ type Options struct {
 	Scanners    []scanner.Scanner
 	Concurrency int              // default 4 when <= 0
 	Now         func() time.Time // default time.Now
+}
+
+func safeScan(ctx context.Context, s scanner.Scanner, region string) (res scanner.Result, err error) {
+	defer func() {
+		if p := recover(); p != nil {
+			log.Printf("scanner %s panicked in %s: %v\n%s", s.Name(), region, p, debug.Stack())
+			err = errors.New("internal error")
+		}
+	}()
+	return s.Scan(ctx, region)
 }
 
 func Run(ctx context.Context, opts Options) finding.Report {
@@ -48,7 +61,7 @@ func Run(ctx context.Context, opts Options) finding.Report {
 		defer func() { <-sem }()
 
 		// A partial Result is kept even when err != nil; errors never cancel other jobs.
-		res, err := s.Scan(ctx, region)
+		res, err := safeScan(ctx, s, region)
 		mu.Lock()
 		defer mu.Unlock()
 		rep.Findings = append(rep.Findings, res.Findings...)
