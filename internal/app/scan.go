@@ -30,18 +30,15 @@ type ScanParams struct {
 	Formats      []string // "json", "html"
 	OutDir       string
 	Concurrency  int
-	Cache        Cache // nil disables caching
+	Cache        Cache
 }
 
-// Cache keeps recent reports; implementations handle their own failures as misses.
 type Cache interface {
 	Get(ctx context.Context, key string) (finding.Report, bool)
 	Set(ctx context.Context, key string, r finding.Report)
 }
 
-// cacheKey covers everything that changes a scan's result, whatever the order of the lists.
 func cacheKey(who *sts.GetCallerIdentityOutput, regions, tags []string) string {
-	// UserId is "<principal>:<session>" for roles; the session may change on every run.
 	principal, _, _ := strings.Cut(aws.ToString(who.UserId), ":")
 	b, _ := json.Marshal([]any{aws.ToString(who.Account), principal,
 		slices.Sorted(slices.Values(regions)), slices.Sorted(slices.Values(tags))})
