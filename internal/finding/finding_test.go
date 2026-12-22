@@ -37,3 +37,16 @@ func TestFindingKey(t *testing.T) {
 		t.Fatalf("key = %q", got)
 	}
 }
+
+func TestKey(t *testing.T) {
+	a := Finding{RuleID: "TAG-001", Region: "r", ResourceID: "i", Message: "missing required tags: Owner, Environment"}
+	b := a
+	b.Message = "missing required tags: Environment"
+	if a.Key() != b.Key() {
+		t.Error("fixing one tag must not look like a new finding")
+	}
+	a.RuleID, b.RuleID = "SG-001", "SG-001"
+	if a.Key() == b.Key() {
+		t.Error("SG-001 has one finding per port")
+	}
+}

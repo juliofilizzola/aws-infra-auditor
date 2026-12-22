@@ -60,9 +60,12 @@ type Finding struct {
 	Message    string   `json:"message"`
 }
 
-// Key includes Message because SG-001 yields one finding per port on the same SG.
 func (f Finding) Key() string {
-	return f.RuleID + "|" + f.Region + "|" + f.ResourceID + "|" + f.Message
+	k := f.RuleID + "|" + f.Region + "|" + f.ResourceID
+	if f.RuleID == "SG-001" {
+		k += "|" + f.Message
+	}
+	return k
 }
 
 type Resource struct {
