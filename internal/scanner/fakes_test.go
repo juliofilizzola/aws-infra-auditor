@@ -2,9 +2,12 @@ package scanner
 
 import (
 	"context"
+	"errors"
 
 	"github.com/aws/aws-sdk-go-v2/service/ec2"
 	"github.com/aws/aws-sdk-go-v2/service/s3"
+	"github.com/aws/aws-sdk-go-v2/service/s3control"
+	s3ctypes "github.com/aws/aws-sdk-go-v2/service/s3control/types"
 )
 
 // page returns queued[*i] and advances; the last page repeats if the queue is exhausted.
@@ -68,6 +71,9 @@ func (f *fakeEC2) DescribeRegions(_ context.Context, _ *ec2.DescribeRegionsInput
 // fakeS3 serves ListBuckets as queued pages; per-bucket calls are keyed by bucket name.
 // A missing key returns an empty output; an Err entry takes precedence.
 type fakeS3 struct {
+	AccountPAB    *s3ctypes.PublicAccessBlockConfiguration
+	AccountPABErr error
+
 	Buckets    []*s3.ListBucketsOutput
 	BucketsErr error
 	// BucketsErrOnCall, when > 0, limits BucketsErr to that 1-based ListBuckets call.
@@ -127,3 +133,10 @@ var (
 	_ EC2API = (*fakeEC2)(nil)
 	_ S3API  = (*fakeS3)(nil)
 )
+
+func (f *fakeS3) GetAccountPublicAccessBlock(_ context.Context, in *s3control.GetPublicAccessBlockInput, _ ...func(*s3control.Options)) (*s3control.GetPublicAccessBlockOutput, error) {
+	if in.AccountId == nil || *in.AccountId != "123456789012" {
+		return nil, errors.New("wrong account")
+	}
+	return &s3control.GetPublicAccessBlockOutput{PublicAccessBlockConfiguration: f.AccountPAB}, f.AccountPABErr
+}

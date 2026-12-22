@@ -9,16 +9,18 @@ import (
 
 	"github.com/aws/aws-sdk-go-v2/service/s3"
 	s3types "github.com/aws/aws-sdk-go-v2/service/s3/types"
+	"github.com/aws/aws-sdk-go-v2/service/s3control"
 	"github.com/aws/smithy-go"
 )
 
 type s3Scanner struct {
 	factory S3Factory
+	account string
 	tags    []string
 }
 
-func NewS3Scanner(f S3Factory, requiredTags []string) Scanner {
-	return &s3Scanner{factory: f, tags: requiredTags}
+func NewS3Scanner(f S3Factory, accountID string, requiredTags []string) Scanner {
+	return &s3Scanner{factory: f, account: accountID, tags: requiredTags}
 }
 
 func (s *s3Scanner) Name() string { return "s3" }
@@ -30,6 +32,10 @@ func (s *s3Scanner) Scan(ctx context.Context, region string) (Result, error) {
 	var res Result
 	var errs []error
 	homeC := s.factory(region)
+	account, err := s.accountBlock(ctx, homeC)
+	if err != nil {
+		errs = append(errs, err)
+	}
 	p := s3.NewListBucketsPaginator(homeC, &s3.ListBucketsInput{})
 	for p.HasMorePages() {
 		out, err := p.NextPage(ctx)
@@ -38,7 +44,7 @@ func (s *s3Scanner) Scan(ctx context.Context, region string) (Result, error) {
 		}
 		for _, b := range out.Buckets {
 			name := deref(b.Name)
-			if err := s.scanBucket(ctx, homeC, name, &res); err != nil {
+			if err := s.scanBucket(ctx, homeC, account, name, &res); err != nil {
 				errs = append(errs, fmt.Errorf("bucket %s: %w", name, err))
 			}
 		}
@@ -47,7 +53,7 @@ func (s *s3Scanner) Scan(ctx context.Context, region string) (Result, error) {
 }
 
 // scanBucket appends to res only when every call succeeded, so a failure never yields partial findings.
-func (s *s3Scanner) scanBucket(ctx context.Context, home S3API, name string, res *Result) error {
+func (s *s3Scanner) scanBucket(ctx context.Context, home S3API, account *s3types.PublicAccessBlockConfiguration, name string, res *Result) error {
 	loc, err := home.GetBucketLocation(ctx, &s3.GetBucketLocationInput{Bucket: &name})
 	if err != nil {
 		return err
@@ -61,12 +67,17 @@ func (s *s3Scanner) scanBucket(ctx context.Context, home S3API, name string, res
 	}
 
 	pab, err := c.GetPublicAccessBlock(ctx, &s3.GetPublicAccessBlockInput{Bucket: &name})
-	switch {
-	case apiCode(err) == "NoSuchPublicAccessBlockConfiguration":
-		fs = append(fs, newF("S3-001", finding.High, "public access block is not configured"))
-	case err != nil:
+	if err != nil && apiCode(err) != "NoSuchPublicAccessBlockConfiguration" {
 		return err
-	case !fullyBlocked(pab.PublicAccessBlockConfiguration):
+	}
+	var bucket *s3types.PublicAccessBlockConfiguration
+	if err == nil {
+		bucket = pab.PublicAccessBlockConfiguration
+	}
+	switch {
+	case bucket == nil && account == nil:
+		fs = append(fs, newF("S3-001", finding.High, "public access block is not configured"))
+	case !fullyBlocked(bucket, account):
 		fs = append(fs, newF("S3-001", finding.High, "public access block has one or more flags disabled"))
 	}
 
@@ -98,6 +109,24 @@ func (s *s3Scanner) scanBucket(ctx context.Context, home S3API, name string, res
 	return nil
 }
 
+func (s *s3Scanner) accountBlock(ctx context.Context, c S3API) (*s3types.PublicAccessBlockConfiguration, error) {
+	out, err := c.GetAccountPublicAccessBlock(ctx, &s3control.GetPublicAccessBlockInput{AccountId: &s.account})
+	if apiCode(err) == "NoSuchPublicAccessBlockConfiguration" {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("account public access block: %w", err)
+	}
+	b := out.PublicAccessBlockConfiguration
+	if b == nil {
+		return nil, nil
+	}
+	return &s3types.PublicAccessBlockConfiguration{
+		BlockPublicAcls: b.BlockPublicAcls, IgnorePublicAcls: b.IgnorePublicAcls,
+		BlockPublicPolicy: b.BlockPublicPolicy, RestrictPublicBuckets: b.RestrictPublicBuckets,
+	}, nil
+}
+
 // bucketRegion maps GetBucketLocation's legacy values ("" and "EU") to real regions.
 func bucketRegion(c s3types.BucketLocationConstraint) string {
 	switch c {
@@ -109,9 +138,18 @@ func bucketRegion(c s3types.BucketLocationConstraint) string {
 	return string(c)
 }
 
-func fullyBlocked(c *s3types.PublicAccessBlockConfiguration) bool {
+func fullyBlocked(cfgs ...*s3types.PublicAccessBlockConfiguration) bool {
+	var acls, ignore, policy, restrict bool
 	on := func(b *bool) bool { return b != nil && *b }
-	return c != nil && on(c.BlockPublicAcls) && on(c.IgnorePublicAcls) && on(c.BlockPublicPolicy) && on(c.RestrictPublicBuckets)
+	for _, c := range cfgs {
+		if c != nil {
+			acls = acls || on(c.BlockPublicAcls)
+			ignore = ignore || on(c.IgnorePublicAcls)
+			policy = policy || on(c.BlockPublicPolicy)
+			restrict = restrict || on(c.RestrictPublicBuckets)
+		}
+	}
+	return acls && ignore && policy && restrict
 }
 
 func apiCode(err error) string {

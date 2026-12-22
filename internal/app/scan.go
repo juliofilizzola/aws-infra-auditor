@@ -24,6 +24,7 @@ import (
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/service/ec2"
 	"github.com/aws/aws-sdk-go-v2/service/s3"
+	"github.com/aws/aws-sdk-go-v2/service/s3control"
 	"github.com/aws/aws-sdk-go-v2/service/sts"
 )
 
@@ -62,7 +63,18 @@ func Scan(ctx context.Context, cfg aws.Config, p ScanParams) (finding.Report, []
 	regional := func(r string) aws.Config { c := cfg.Copy(); c.Region = r; return c }
 	return scan(ctx, cfg, p, sts.NewFromConfig(cfg),
 		func(r string) scanner.EC2API { return ec2.NewFromConfig(regional(r)) },
-		func(r string) scanner.S3API { return s3.NewFromConfig(regional(r)) })
+		func(r string) scanner.S3API {
+			return s3API{s3.NewFromConfig(regional(r)), s3control.NewFromConfig(regional(r))}
+		})
+}
+
+type s3API struct {
+	*s3.Client
+	control *s3control.Client
+}
+
+func (a s3API) GetAccountPublicAccessBlock(ctx context.Context, in *s3control.GetPublicAccessBlockInput, o ...func(*s3control.Options)) (*s3control.GetPublicAccessBlockOutput, error) {
+	return a.control.GetPublicAccessBlock(ctx, in, o...)
 }
 
 func scan(ctx context.Context, cfg aws.Config, p ScanParams, id IdentityAPI, ef scanner.EC2Factory, sf scanner.S3Factory) (finding.Report, []string, error) {
@@ -98,7 +110,7 @@ func scan(ctx context.Context, cfg aws.Config, p ScanParams, id IdentityAPI, ef 
 			scanner.NewSGScanner(ef, p.RequiredTags),
 			scanner.NewEBSScanner(ef, p.RequiredTags),
 			scanner.NewEC2Scanner(ef, p.RequiredTags),
-			scanner.NewS3Scanner(sf, p.RequiredTags),
+			scanner.NewS3Scanner(sf, aws.ToString(who.Account), p.RequiredTags),
 		},
 		Concurrency: p.Concurrency,
 	})
