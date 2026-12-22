@@ -1,4 +1,3 @@
-// Package cache keeps scan reports in Redis for a short time.
 package cache
 
 import (
@@ -15,7 +14,6 @@ import (
 
 const ttl = 30 * time.Minute
 
-// Redis stores reports under "auditor:<scope>:", so each scope is cleared on its own.
 type Redis struct {
 	c      *redis.Client
 	prefix string
@@ -24,7 +22,6 @@ type Redis struct {
 func New(url, scope string) (*Redis, error) {
 	opt, err := redis.ParseURL(url)
 	if err != nil {
-		// The parse error echoes the URL, which may hold a password.
 		return nil, errors.New("invalid REDIS_URL: use redis://[user:password@]host:port[/db]")
 	}
 	return &Redis{c: redis.NewClient(opt), prefix: "auditor:" + scope + ":"}, nil
@@ -32,7 +29,6 @@ func New(url, scope string) (*Redis, error) {
 
 func (r *Redis) Close() error { return r.c.Close() }
 
-// Get treats any failure as a miss: a broken cache must not stop a scan.
 func (r *Redis) Get(ctx context.Context, key string) (finding.Report, bool) {
 	var rep finding.Report
 	b, err := r.c.Get(ctx, r.prefix+key).Bytes()
@@ -59,7 +55,6 @@ func (r *Redis) Set(ctx context.Context, key string, rep finding.Report) {
 	}
 }
 
-// Clear deletes every entry of this scope.
 func (r *Redis) Clear(ctx context.Context) error {
 	it := r.c.Scan(ctx, 0, r.prefix+"*", 100).Iterator()
 	for it.Next(ctx) {
