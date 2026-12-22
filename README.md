@@ -37,6 +37,18 @@ Compara dois relatórios JSON (novas, resolvidas e persistentes):
 auditor diff antigo.json novo.json --format text   # ou json
 ```
 
+### serve
+
+Sobe a API HTTP consumida pelo front (`aws-infra-auditor-front`):
+
+```bash
+auditor serve --profile MEU_PERFIL --addr 127.0.0.1:8080 --reports-dir ./reports
+```
+
+Rotas: `GET /api/health`, `GET /api/reports`, `GET /api/reports/{id}`, `GET /api/diff?old=&new=`, `POST /api/scans` e `GET /api/scans/{id}`. Só um scan roda por vez; cada scan gera `json` e `html` em `--reports-dir`. A API não tem CORS: o front chama `/api` pelo proxy do Vite (dev) ou do nginx (Docker).
+
+> **Aviso:** a API não tem autenticação e dispara scans com as credenciais de quem a iniciou. Por isso escuta só em `127.0.0.1` por padrão; não exponha a porta em rede aberta.
+
 ## Regras
 
 | ID | Serviço | Condição | Severidade |
