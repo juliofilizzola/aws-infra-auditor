@@ -75,7 +75,7 @@ Rotas: `GET /api/health`, `GET /api/reports`, `GET /api/reports/{id}`, `GET /api
 | ID | Serviço | Condição | Severidade |
 |----|---------|----------|------------|
 | `SG-001` | ec2/sg | Entrada de `0.0.0.0/0` ou `::/0` cobrindo porta 22 ou 3389 | HIGH |
-| `SG-001` | ec2/sg | Idem, cobrindo 3306, 5432, 1433, 1521, 6379, 27017, 9200, 11211 | CRITICAL |
+| `SG-001` | ec2/sg | Idem, cobrindo 3306, 5432, 1433, 1521, 6379, 27017, 9200, 11211 (TCP; a 11211 também em UDP) | CRITICAL |
 | `SG-002` | ec2/sg | Entrada com `IpProtocol == "-1"` (todo tráfego) aberta à internet | CRITICAL |
 | `EBS-001` | ebs | Volume `available` (sem instância) | MEDIUM |
 | `S3-001` | s3 | Public Access Block ausente ou com algum dos 4 flags `false`, somando bucket e conta | HIGH |

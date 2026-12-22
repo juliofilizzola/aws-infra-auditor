@@ -47,27 +47,34 @@ func (s *sgScanner) Scan(ctx context.Context, region string) (Result, error) {
 					RuleID: rule, Severity: sev, Service: "sg", Region: region, ResourceID: id, Message: msg,
 				})
 			}
-			seen := map[int32]bool{} // dedup per port across rules and IP families
+			seen := map[string]bool{}
 			allTraffic := false
 			for _, perm := range sg.IpPermissions {
 				cidr := openCIDR(perm.IpRanges, perm.Ipv6Ranges)
 				if cidr == "" {
 					continue
 				}
-				switch deref(perm.IpProtocol) {
+				switch proto := deref(perm.IpProtocol); proto {
 				case "-1":
 					if !allTraffic {
 						allTraffic = true
 						add("SG-002", finding.Critical, fmt.Sprintf("all traffic open to %s", cidr))
 					}
-				case "tcp":
+				case "tcp", "udp":
 					if perm.FromPort == nil || perm.ToPort == nil {
 						continue
 					}
 					for port, sev := range sensitivePorts {
-						if *perm.FromPort <= port && port <= *perm.ToPort && !seen[port] {
-							seen[port] = true
-							add("SG-001", sev, fmt.Sprintf("port %d open to %s", port, cidr))
+						name := fmt.Sprint(port)
+						if proto == "udp" {
+							if port != 11211 {
+								continue
+							}
+							name += "/udp"
+						}
+						if *perm.FromPort <= port && port <= *perm.ToPort && !seen[name] {
+							seen[name] = true
+							add("SG-001", sev, fmt.Sprintf("port %s open to %s", name, cidr))
 						}
 					}
 				}
