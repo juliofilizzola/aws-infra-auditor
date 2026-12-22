@@ -153,3 +153,21 @@ func TestReportID(t *testing.T) {
 		t.Error(got)
 	}
 }
+
+func TestScanRegionlessProfileUsesFirstRegionAsHome(t *testing.T) {
+	var got []string
+	ef := func(string) scanner.EC2API { return emptyEC2{} }
+	sf := func(r string) scanner.S3API { got = append(got, r); return emptyS3{} }
+	p := ScanParams{Regions: "us-east-1", OutDir: t.TempDir(), Formats: []string{"json"}}
+	if _, _, err := scan(context.Background(), aws.Config{}, p, fakeSTS{}, ef, sf); err != nil {
+		t.Fatal(err)
+	}
+	if len(got) == 0 {
+		t.Fatal("S3 factory never called")
+	}
+	for _, r := range got {
+		if r == "" {
+			t.Fatalf("S3 client built with empty region: %v", got)
+		}
+	}
+}
