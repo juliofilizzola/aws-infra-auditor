@@ -6,6 +6,7 @@ require (
 	github.com/aws/aws-sdk-go-v2 v1.51.1
 	github.com/aws/aws-sdk-go-v2/service/ec2 v1.356.1
 	github.com/aws/aws-sdk-go-v2/service/s3 v1.119.2
+	github.com/aws/smithy-go v1.31.2
 )
 
 require (
@@ -17,5 +18,4 @@ require (
 	github.com/aws/aws-sdk-go-v2/service/internal/checksum v1.11.20 // indirect
 	github.com/aws/aws-sdk-go-v2/service/internal/presigned-url v1.14.19 // indirect
 	github.com/aws/aws-sdk-go-v2/service/internal/s3shared v1.21.1 // indirect
-	github.com/aws/smithy-go v1.31.2 // indirect
 )
