@@ -14,7 +14,6 @@ import (
 // scanFn is swapped in tests so they never touch AWS.
 var scanFn = app.Scan
 
-// openCache returns nil when REDIS_URL is unset: caching is optional.
 func openCache(scope string) (*cache.Redis, error) {
 	url := os.Getenv("REDIS_URL")
 	if url == "" {
