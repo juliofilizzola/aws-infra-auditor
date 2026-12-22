@@ -1,4 +1,3 @@
-// Package server exposes the audit reports and scans over HTTP for the web front.
 package server
 
 import (
@@ -19,7 +18,6 @@ import (
 	"aws-infra-auditor/internal/report"
 )
 
-// idRe is the only accepted report id; it also blocks path traversal.
 var idRe = regexp.MustCompile(`^report-\d{8}-\d{6}$`)
 
 const maxBody = 1 << 20
@@ -30,8 +28,6 @@ type srv struct {
 	scans *scans
 }
 
-// New builds the API handler. Reports are read from reportsDir.
-// Requests whose Host is not loopback or in allowedHosts get 403 (DNS rebinding).
 func New(reportsDir string, scan ScanFunc, allowedHosts []string) http.Handler {
 	s := &srv{dir: reportsDir, scan: scan, scans: &scans{byID: map[string]*scanState{}}}
 	m := http.NewServeMux()
@@ -50,7 +46,6 @@ func New(reportsDir string, scan ScanFunc, allowedHosts []string) http.Handler {
 	return hostGuard(allowedHosts, cop.Handler(m))
 }
 
-// hostGuard rejects any Host (port ignored) outside loopback and extra.
 func hostGuard(extra []string, next http.Handler) http.Handler {
 	ok := map[string]bool{"localhost": true, "127.0.0.1": true, "::1": true}
 	for _, h := range extra {
@@ -79,7 +74,6 @@ func writeErr(w http.ResponseWriter, code int, msg string) {
 	writeJSON(w, code, map[string]string{"error": msg})
 }
 
-// load returns the report for id, or the HTTP status and message to send.
 func (s *srv) load(id string) (finding.Report, int, string) {
 	if !idRe.MatchString(id) {
 		return finding.Report{}, 400, "invalid report id"
@@ -113,7 +107,7 @@ func (s *srv) listReports(w http.ResponseWriter, _ *http.Request) {
 		}
 		r, err := report.ReadJSON(f)
 		if err != nil {
-			continue // unreadable file must not break the list
+			continue
 		}
 		if r.Regions == nil {
 			r.Regions = []string{}
@@ -156,7 +150,6 @@ func (s *srv) diff(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *srv) postScan(w http.ResponseWriter, r *http.Request) {
-	// Blocks "simple" cross-site POSTs (text/plain forms) that skip CORS preflight.
 	if mt, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type")); mt != "application/json" {
 		writeErr(w, 415, "Content-Type must be application/json")
 		return
@@ -169,7 +162,7 @@ func (s *srv) postScan(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 400, "invalid JSON body")
 		return
 	}
-	tags := []string{"Owner", "Environment"} // same default as the CLI
+	tags := []string{"Owner", "Environment"}
 	if body.RequiredTags != nil {
 		tags = app.SplitList(strings.Join(body.RequiredTags, ","))
 	}
