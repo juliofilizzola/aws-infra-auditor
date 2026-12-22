@@ -20,7 +20,6 @@ type sevCount struct {
 	Color template.CSS
 }
 
-// Colors per severity, in display order.
 var sevOrder = []sevCount{
 	{Name: "CRITICAL", Color: "#b91c1c"},
 	{Name: "HIGH", Color: "#ea580c"},
