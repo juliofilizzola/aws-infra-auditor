@@ -123,8 +123,6 @@ func apiCode(err error) string {
 	return ""
 }
 
-// onePerRegion reuses clients: each new S3 client opens its own connections.
-// Not safe for concurrent use; Scan audits one bucket at a time.
 func onePerRegion(f S3Factory) S3Factory {
 	clients := map[string]S3API{}
 	return func(region string) S3API {
