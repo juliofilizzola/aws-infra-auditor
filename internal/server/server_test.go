@@ -273,3 +273,18 @@ func TestScanPanicMarksFailed(t *testing.T) {
 	}
 	startScan(t, h) // running flag must have been reset
 }
+
+func TestCrossOriginRejectedWithJSON(t *testing.T) {
+	h := New(t.TempDir(), noScan, nil)
+	req := httptest.NewRequest("POST", "/api/scans", strings.NewReader(`{}`))
+	req.Host = "localhost:8080"
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Sec-Fetch-Site", "cross-site")
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, req)
+	var body map[string]string
+	if w.Code != 403 || w.Header().Get("Content-Type") != "application/json" ||
+		json.Unmarshal(w.Body.Bytes(), &body) != nil || body["error"] != "cross-origin request rejected" {
+		t.Fatalf("code=%d type=%q body=%s", w.Code, w.Header().Get("Content-Type"), w.Body)
+	}
+}
