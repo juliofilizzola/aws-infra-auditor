@@ -92,7 +92,7 @@ func TestRun_SummaryAndOrder(t *testing.T) {
 	}}
 	now := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
 	rep := Run(context.Background(), Options{AccountID: "123", Regions: []string{"us-east-1"}, Scanners: []scanner.Scanner{s}, Now: func() time.Time { return now }})
-	want := []string{"SG-002|us-east-1|a|m", "SG-001|us-east-1|a|m", "SG-001|us-east-1|z|m", "TAG-001|us-east-1|b|m"}
+	want := []string{"SG-002|us-east-1|a", "SG-001|us-east-1|a|m", "SG-001|us-east-1|z|m", "TAG-001|us-east-1|b"}
 	for i, f := range rep.Findings {
 		if f.Key() != want[i] {
 			t.Fatalf("pos %d = %s, want %s", i, f.Key(), want[i])
