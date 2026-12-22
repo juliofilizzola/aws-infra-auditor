@@ -24,7 +24,6 @@ import (
 	"github.com/aws/aws-sdk-go-v2/service/sts"
 )
 
-// emptyEC2 returns empty pages; only DescribeRegions has content.
 type emptyEC2 struct{ regions []ec2types.Region }
 
 func (e emptyEC2) DescribeInstances(context.Context, *ec2.DescribeInstancesInput, ...func(*ec2.Options)) (*ec2.DescribeInstancesOutput, error) {
@@ -101,15 +100,12 @@ func TestResolveRegions(t *testing.T) {
 
 func TestResolveRegionsAllEdgeCases(t *testing.T) {
 	ctx := context.Background()
-	// "all" with no home region must fail before any SDK call.
 	if _, err := ResolveRegions(ctx, "all", "", emptyEC2{}); err == nil || !strings.Contains(err.Error(), "no region configured") {
 		t.Errorf("want no-region error, got %v", err)
 	}
-	// zero usable regions is an error, not an empty scan.
 	if _, err := ResolveRegions(ctx, "all", "us-east-1", emptyEC2{}); err == nil || !strings.Contains(err.Error(), "no regions") {
 		t.Errorf("want no-regions error, got %v", err)
 	}
-	// case-insensitive.
 	fake := emptyEC2{regions: []ec2types.Region{{RegionName: aws.String("us-east-1"), OptInStatus: aws.String("opt-in-not-required")}}}
 	got, err := ResolveRegions(ctx, "ALL", "us-east-1", fake)
 	if err != nil || !reflect.DeepEqual(got, []string{"us-east-1"}) {
@@ -118,7 +114,6 @@ func TestResolveRegionsAllEdgeCases(t *testing.T) {
 }
 
 func TestResolveRegionsEmptyExplicitList(t *testing.T) {
-	// A flag with only commas/blanks must fail, with or without a home region.
 	for _, flag := range []string{",", " , ", ",,"} {
 		for _, home := range []string{"", "us-east-1"} {
 			if _, err := ResolveRegions(context.Background(), flag, home, emptyEC2{}); err == nil || !strings.Contains(err.Error(), "no valid region") {
