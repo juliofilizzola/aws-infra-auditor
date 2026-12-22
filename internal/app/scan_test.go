@@ -12,10 +12,12 @@ import (
 	"testing"
 	"time"
 
+	"aws-infra-auditor/internal/cache"
 	"aws-infra-auditor/internal/finding"
 	"aws-infra-auditor/internal/report"
 	"aws-infra-auditor/internal/scanner"
 
+	"github.com/alicebob/miniredis/v2"
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/service/ec2"
 	ec2types "github.com/aws/aws-sdk-go-v2/service/ec2/types"
@@ -189,13 +191,16 @@ func TestScanRegionlessProfileUsesFirstRegionAsHome(t *testing.T) {
 	}
 }
 
-type memCache map[string]finding.Report
-
-func (m memCache) Get(_ context.Context, k string) (finding.Report, bool) {
-	r, ok := m[k]
-	return r, ok
+func newCache(t *testing.T) (*cache.Service, *miniredis.Miniredis) {
+	t.Helper()
+	m := miniredis.RunT(t)
+	c, err := cache.New("redis://"+m.Addr(), "test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { c.Close() })
+	return c, m
 }
-func (m memCache) Set(_ context.Context, k string, r finding.Report) { m[k] = r }
 
 type deniedS3 struct{ emptyS3 }
 
@@ -208,7 +213,7 @@ func TestScanCache(t *testing.T) {
 	ef := func(string) scanner.EC2API { return emptyEC2{} }
 	runs := 0
 	sf := func(string) scanner.S3API { runs++; return emptyS3{} }
-	c := memCache{}
+	c, _ := newCache(t)
 	base := ScanParams{Regions: "us-east-1,sa-east-1", RequiredTags: []string{"A", "B"}, Formats: []string{"json"}, OutDir: t.TempDir(), Cache: c}
 	do := func(p ScanParams, id fakeSTS) (finding.Report, []string) {
 		t.Helper()
@@ -252,19 +257,20 @@ func TestScanCache(t *testing.T) {
 }
 
 func TestScanWithErrorsIsNotCached(t *testing.T) {
-	c := memCache{}
+	c, m := newCache(t)
 	p := ScanParams{Formats: []string{"json"}, OutDir: t.TempDir(), Cache: c}
 	rep, _, err := scan(context.Background(), aws.Config{Region: "us-east-1"}, p, fakeSTS{},
 		func(string) scanner.EC2API { return emptyEC2{} }, func(string) scanner.S3API { return deniedS3{} })
-	if err != nil || len(rep.Errors) == 0 || len(c) != 0 {
-		t.Fatalf("err=%v errors=%v cached=%d", err, rep.Errors, len(c))
+	if err != nil || len(rep.Errors) == 0 || len(m.Keys()) != 0 {
+		t.Fatalf("err=%v errors=%v cached=%d", err, rep.Errors, len(m.Keys()))
 	}
 }
 
 func TestCachedReportIsNotRewritten(t *testing.T) {
 	ef := func(string) scanner.EC2API { return emptyEC2{} }
 	sf := func(string) scanner.S3API { return emptyS3{} }
-	p := ScanParams{OutDir: t.TempDir(), Formats: []string{"json"}, Cache: memCache{}}
+	c, _ := newCache(t)
+	p := ScanParams{OutDir: t.TempDir(), Formats: []string{"json"}, Cache: c}
 	cfg := aws.Config{Region: "us-east-1"}
 	_, first, err := scan(context.Background(), cfg, p, fakeSTS{}, ef, sf)
 	if err != nil {
@@ -308,7 +314,8 @@ func TestWriteReportsNeverOverwrites(t *testing.T) {
 func TestScansInTheSameSecond(t *testing.T) {
 	ef := func(string) scanner.EC2API { return emptyEC2{} }
 	sf := func(string) scanner.S3API { return emptyS3{} }
-	p := ScanParams{OutDir: t.TempDir(), Formats: []string{"json"}, Cache: memCache{}}
+	c, _ := newCache(t)
+	p := ScanParams{OutDir: t.TempDir(), Formats: []string{"json"}, Cache: c}
 	ids := map[string]string{}
 	for range 2 {
 		for _, user := range []string{"A", "B", "C"} {

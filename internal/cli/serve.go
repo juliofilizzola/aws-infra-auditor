@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"aws-infra-auditor/internal/app"
+	"aws-infra-auditor/internal/cache"
 	"aws-infra-auditor/internal/finding"
 	"aws-infra-auditor/internal/server"
 
@@ -20,14 +21,12 @@ import (
 )
 
 func apiScan(cfg aws.Config) (server.ScanFunc, error) {
-	rc, err := openCache("web")
+	rc, err := cache.FromEnv("web")
 	if err != nil {
 		return nil, err
 	}
 	return func(ctx context.Context, p app.ScanParams) (finding.Report, []string, error) {
-		if rc != nil {
-			p.Cache = rc
-		}
+		p.Cache = rc
 		return scanFn(ctx, cfg, p)
 	}, nil
 }
