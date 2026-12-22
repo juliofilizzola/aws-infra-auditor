@@ -2,7 +2,6 @@ package cli
 
 import (
 	"fmt"
-	"os"
 
 	"aws-infra-auditor/internal/app"
 	"aws-infra-auditor/internal/cache"
@@ -12,14 +11,6 @@ import (
 )
 
 var scanFn = app.Scan
-
-func openCache(scope string) (*cache.Redis, error) {
-	url := os.Getenv("REDIS_URL")
-	if url == "" {
-		return nil, nil
-	}
-	return cache.New(url, scope)
-}
 
 func newScanCmd() *cobra.Command {
 	var regions, tags, formats, out string
@@ -38,18 +29,13 @@ func newScanCmd() *cobra.Command {
 				return err
 			}
 			cmd.SilenceUsage = true
-			rc, err := openCache("cli")
+			rc, err := cache.FromEnv("cli")
 			if err != nil {
 				return err
 			}
-			if rc != nil {
-				defer rc.Close()
-				p.Cache = rc
-			}
+			defer rc.Close()
+			p.Cache = rc
 			if clearCache {
-				if rc == nil {
-					return fmt.Errorf("--clear-cache needs REDIS_URL")
-				}
 				if err := rc.Clear(cmd.Context()); err != nil {
 					return fmt.Errorf("clearing cache: %w", err)
 				}
