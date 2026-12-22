@@ -57,7 +57,7 @@ func TestListReports_SortedDesc(t *testing.T) {
 	os.WriteFile(filepath.Join(dir, "report-bad.json"), []byte("{"), 0o644)
 	w := do(New(dir, noScan, nil), "GET", "/api/reports", "")
 	var got []struct{ ID string }
-	if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &got) != nil || len(got) != 2 || got[0].ID != nw || got[1].ID != old {
+	if w.Code != http.StatusOK || json.Unmarshal(w.Body.Bytes(), &got) != nil || len(got) != 2 || got[0].ID != nw || got[1].ID != old {
 		t.Fatalf("code=%d body=%s", w.Code, w.Body)
 	}
 	if ct := w.Header().Get("Content-Type"); ct != "application/json" {
@@ -67,14 +67,14 @@ func TestListReports_SortedDesc(t *testing.T) {
 
 func TestListReports_Empty(t *testing.T) {
 	w := do(New(t.TempDir(), noScan, nil), "GET", "/api/reports", "")
-	if w.Code != 200 || strings.TrimSpace(w.Body.String()) != "[]" {
+	if w.Code != http.StatusOK || strings.TrimSpace(w.Body.String()) != "[]" {
 		t.Fatalf("code=%d body=%s", w.Code, w.Body)
 	}
 }
 
 func TestGetReport_InvalidID(t *testing.T) {
 	w := do(New(t.TempDir(), noScan, nil), "GET", "/api/reports/..%2Fetc%2Fpasswd", "")
-	if w.Code != 400 {
+	if w.Code != http.StatusBadRequest {
 		t.Fatalf("code=%d", w.Code)
 	}
 }
@@ -82,7 +82,7 @@ func TestGetReport_InvalidID(t *testing.T) {
 func TestGetReport_NotFound(t *testing.T) {
 	w := do(New(t.TempDir(), noScan, nil), "GET", "/api/reports/report-20260101-100000", "")
 	var e map[string]string
-	if w.Code != 404 || json.Unmarshal(w.Body.Bytes(), &e) != nil || e["error"] == "" {
+	if w.Code != http.StatusNotFound || json.Unmarshal(w.Body.Bytes(), &e) != nil || e["error"] == "" {
 		t.Fatalf("code=%d body=%s", w.Code, w.Body)
 	}
 }
@@ -97,13 +97,13 @@ func TestDiffEndpoint(t *testing.T) {
 	h := New(dir, noScan, nil)
 	w := do(h, "GET", "/api/diff?old="+o+"&new="+n, "")
 	var d report.DiffResult
-	if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &d) != nil || len(d.New) != 1 || d.New[0].RuleID != "B" || len(d.Resolved) != 1 || d.Resolved[0].RuleID != "A" {
+	if w.Code != http.StatusOK || json.Unmarshal(w.Body.Bytes(), &d) != nil || len(d.New) != 1 || d.New[0].RuleID != "B" || len(d.Resolved) != 1 || d.Resolved[0].RuleID != "A" {
 		t.Fatalf("code=%d body=%s", w.Code, w.Body)
 	}
 	for url, want := range map[string]int{
-		"/api/diff?old=" + o:                                 400,
-		"/api/diff?old=" + o + "&new=..":                     400,
-		"/api/diff?old=" + o + "&new=report-20200101-000000": 404,
+		"/api/diff?old=" + o:                                 http.StatusBadRequest,
+		"/api/diff?old=" + o + "&new=..":                     http.StatusBadRequest,
+		"/api/diff?old=" + o + "&new=report-20200101-000000": http.StatusNotFound,
 	} {
 		if c := do(h, "GET", url, "").Code; c != want {
 			t.Errorf("%s: %d want %d", url, c, want)
@@ -122,7 +122,7 @@ func status(t *testing.T, h http.Handler, id string) scanStatus {
 		Error    string `json:"error"`
 	}
 	w := do(h, "GET", "/api/scans/"+id, "")
-	if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &s) != nil {
+	if w.Code != http.StatusOK || json.Unmarshal(w.Body.Bytes(), &s) != nil {
 		t.Fatalf("code=%d body=%s", w.Code, w.Body)
 	}
 	return scanStatus(s)
@@ -144,7 +144,7 @@ func startScan(t *testing.T, h http.Handler) string {
 	t.Helper()
 	w := do(h, "POST", "/api/scans", `{"regions":"us-east-1","required_tags":[" Owner","Owner"]}`)
 	var r struct{ ID, Status string }
-	if w.Code != 202 || json.Unmarshal(w.Body.Bytes(), &r) != nil || r.Status != "running" || !strings.HasPrefix(r.ID, "scan-") {
+	if w.Code != http.StatusAccepted || json.Unmarshal(w.Body.Bytes(), &r) != nil || r.Status != "running" || !strings.HasPrefix(r.ID, "scan-") {
 		t.Fatalf("code=%d body=%s", w.Code, w.Body)
 	}
 	return r.ID
@@ -180,7 +180,7 @@ func TestScanConflict(t *testing.T) {
 		return finding.Report{}, nil, nil
 	}, nil)
 	startScan(t, h)
-	if c := do(h, "POST", "/api/scans", `{}`).Code; c != 409 {
+	if c := do(h, "POST", "/api/scans", `{}`).Code; c != http.StatusConflict {
 		t.Fatalf("code=%d", c)
 	}
 	close(release)
@@ -198,13 +198,13 @@ func TestScanFailed(t *testing.T) {
 
 func TestScanBadRequests(t *testing.T) {
 	h := New(t.TempDir(), noScan, nil)
-	if c := do(h, "POST", "/api/scans", `{`).Code; c != 400 {
+	if c := do(h, "POST", "/api/scans", `{`).Code; c != http.StatusBadRequest {
 		t.Fatalf("bad json: %d", c)
 	}
-	if c := do(h, "GET", "/api/scans/scan-nope", "").Code; c != 404 {
+	if c := do(h, "GET", "/api/scans/scan-nope", "").Code; c != http.StatusNotFound {
 		t.Fatalf("unknown scan: %d", c)
 	}
-	if w := do(h, "GET", "/api/health", ""); w.Code != 200 || !strings.Contains(w.Body.String(), `"ok"`) {
+	if w := do(h, "GET", "/api/health", ""); w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"ok"`) {
 		t.Fatalf("health %d %s", w.Code, w.Body)
 	}
 }
@@ -223,14 +223,14 @@ func doReq(h http.Handler, method, url, host, ctype, body string) *httptest.Resp
 func TestHostAllowlist(t *testing.T) {
 	h := New(t.TempDir(), noScan, []string{"auditor"})
 	for host, want := range map[string]int{
-		"localhost": 200, "127.0.0.1:8080": 200, "[::1]:8080": 200, "auditor:8080": 200,
-		"evil.example.com": 403, "evil.example.com:8080": 403,
+		"localhost": http.StatusOK, "127.0.0.1:8080": http.StatusOK, "[::1]:8080": http.StatusOK, "auditor:8080": http.StatusOK,
+		"evil.example.com": http.StatusForbidden, "evil.example.com:8080": http.StatusForbidden,
 	} {
 		w := doReq(h, "GET", "/api/health", host, "", "")
 		if w.Code != want {
 			t.Errorf("host %q: code=%d want %d", host, w.Code, want)
 		}
-		if want == 403 && !strings.Contains(w.Body.String(), "host not allowed") {
+		if want == http.StatusForbidden && !strings.Contains(w.Body.String(), "host not allowed") {
 			t.Errorf("host %q: body %s", host, w.Body)
 		}
 	}
@@ -238,13 +238,13 @@ func TestHostAllowlist(t *testing.T) {
 
 func TestPostScanRequiresJSON(t *testing.T) {
 	h := New(t.TempDir(), noScan, nil)
-	if c := doReq(h, "POST", "/api/scans", "localhost:8080", "text/plain", `{}`).Code; c != 415 {
+	if c := doReq(h, "POST", "/api/scans", "localhost:8080", "text/plain", `{}`).Code; c != http.StatusUnsupportedMediaType {
 		t.Fatalf("text/plain: %d", c)
 	}
-	if c := doReq(h, "POST", "/api/scans", "localhost:8080", "", `{}`).Code; c != 415 {
+	if c := doReq(h, "POST", "/api/scans", "localhost:8080", "", `{}`).Code; c != http.StatusUnsupportedMediaType {
 		t.Fatalf("no type: %d", c)
 	}
-	if c := doReq(h, "POST", "/api/scans", "localhost:8080", "application/json; charset=utf-8", `{}`).Code; c != 202 {
+	if c := doReq(h, "POST", "/api/scans", "localhost:8080", "application/json; charset=utf-8", `{}`).Code; c != http.StatusAccepted {
 		t.Fatalf("json: %d", c)
 	}
 }
@@ -283,7 +283,7 @@ func TestCrossOriginRejectedWithJSON(t *testing.T) {
 	w := httptest.NewRecorder()
 	h.ServeHTTP(w, req)
 	var body map[string]string
-	if w.Code != 403 || w.Header().Get("Content-Type") != "application/json" ||
+	if w.Code != http.StatusForbidden || w.Header().Get("Content-Type") != "application/json" ||
 		json.Unmarshal(w.Body.Bytes(), &body) != nil || body["error"] != "cross-origin request rejected" {
 		t.Fatalf("code=%d type=%q body=%s", w.Code, w.Header().Get("Content-Type"), w.Body)
 	}
