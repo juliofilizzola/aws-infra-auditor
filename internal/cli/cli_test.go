@@ -26,7 +26,7 @@ func writeReport(t *testing.T, name string, fs ...finding.Finding) string {
 		t.Fatal(err)
 	}
 	defer f.Close()
-	if err := report.WriteJSON(f, finding.Report{Findings: fs, Resources: []finding.Resource{}, Errors: []finding.ScanError{}}); err != nil {
+	if err := report.WriteJSON(f, finding.Report{Regions: []string{"r"}, Findings: fs, Resources: []finding.Resource{}, Errors: []finding.ScanError{}}); err != nil {
 		t.Fatal(err)
 	}
 	return p
@@ -48,7 +48,7 @@ func TestDiffCommand(t *testing.T) {
 	oldP, newP := writeReport(t, "o.json", a), writeReport(t, "n.json", b)
 
 	out, code := execute("diff", oldP, newP)
-	if code != 0 || !strings.Contains(out, "New=1 Resolved=1") || !strings.Contains(out, "bkt-new") || !strings.Contains(out, "vol-old") {
+	if code != 0 || !strings.Contains(out, "New=1 Resolved=1 Unchanged=0 Unverified=0") || !strings.Contains(out, "bkt-new") || !strings.Contains(out, "vol-old") {
 		t.Errorf("code %d out %q", code, out)
 	}
 	out, code = execute("diff", oldP, newP, "--format", "json")

@@ -54,6 +54,8 @@ Compara dois relatórios JSON (novas, resolvidas e persistentes):
 auditor diff antigo.json novo.json --format text   # ou json
 ```
 
+`Unverified` conta os problemas que só um relatório tem e que o outro não verificou, por erro no scan ou por não incluir a região. Eles não entram como novos nem como resolvidos.
+
 ### serve
 
 Sobe a API HTTP consumida pelo front (`aws-infra-auditor-front`):

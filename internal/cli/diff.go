@@ -35,7 +35,7 @@ func newDiffCmd() *cobra.Command {
 				enc.SetIndent("", "  ")
 				return enc.Encode(d)
 			}
-			fmt.Fprintf(w, "New=%d Resolved=%d Unchanged=%d\n", len(d.New), len(d.Resolved), d.Unchanged)
+			fmt.Fprintf(w, "New=%d Resolved=%d Unchanged=%d Unverified=%d\n", len(d.New), len(d.Resolved), d.Unchanged, d.Unverified)
 			for _, f := range d.New {
 				fmt.Fprintf(w, "+ [%s] %s %s\n", f.Severity, f.RuleID, f.ResourceID)
 			}

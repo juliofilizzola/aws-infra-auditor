@@ -25,7 +25,7 @@ func writeReport(t *testing.T, dir string, at time.Time, fs ...finding.Finding) 
 		t.Fatal(err)
 	}
 	defer f.Close()
-	r := finding.Report{GeneratedAt: at, AccountID: "123", Regions: []string{"us-east-1"},
+	r := finding.Report{GeneratedAt: at, AccountID: "123", Regions: []string{"us-east-1", "r"},
 		Summary: map[string]int{"HIGH": len(fs)}, Findings: fs}
 	if err := report.WriteJSON(f, r); err != nil {
 		t.Fatal(err)
