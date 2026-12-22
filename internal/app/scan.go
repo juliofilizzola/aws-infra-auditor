@@ -49,7 +49,6 @@ func Scan(ctx context.Context, cfg aws.Config, p ScanParams) (finding.Report, []
 		})
 }
 
-// s3API joins the two AWS services that hold S3 settings.
 type s3API struct {
 	*s3.Client
 	control *s3control.Client
