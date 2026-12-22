@@ -136,7 +136,6 @@ func TestS3_BucketRegionResolution(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// One client per region: a new one per bucket would open an extra connection each time.
 	if got := strings.Join(regions, ","); got != "us-east-1,eu-west-1,sa-east-1" {
 		t.Fatalf("factory regions = %v", regions)
 	}
