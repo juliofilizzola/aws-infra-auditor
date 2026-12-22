@@ -11,6 +11,7 @@ import (
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/service/s3"
 	s3types "github.com/aws/aws-sdk-go-v2/service/s3/types"
+	s3ctypes "github.com/aws/aws-sdk-go-v2/service/s3control/types"
 	"github.com/aws/smithy-go"
 )
 
@@ -51,7 +52,7 @@ func goodS3() *fakeS3 {
 func scanS3(t *testing.T, f *fakeS3, tags []string) (Result, error, []string) {
 	t.Helper()
 	var regions []string
-	s := NewS3Scanner(func(r string) S3API { regions = append(regions, r); return f }, tags)
+	s := NewS3Scanner(func(r string) S3API { regions = append(regions, r); return f }, "123456789012", tags)
 	if s.Name() != "s3" || !s.Global() {
 		t.Fatalf("name=%q global=%v", s.Name(), s.Global())
 	}
@@ -202,5 +203,47 @@ func TestS3_ListBucketsFails(t *testing.T) {
 	res, err, _ := scanS3(t, f, nil)
 	if err == nil || len(res.Findings) != 0 || len(res.Resources) != 0 {
 		t.Fatalf("err=%v res=%+v", err, res)
+	}
+}
+
+func TestS3_AccountPublicAccessBlock(t *testing.T) {
+	on := aws.Bool(true)
+	full := &s3ctypes.PublicAccessBlockConfiguration{BlockPublicAcls: on, IgnorePublicAcls: on, BlockPublicPolicy: on, RestrictPublicBuckets: on}
+	onlyRestrict := &s3ctypes.PublicAccessBlockConfiguration{RestrictPublicBuckets: on}
+	unset := apiErr("NoSuchPublicAccessBlockConfiguration")
+
+	for name, c := range map[string]struct {
+		bucketErr  error // nil: every flag on but RestrictPublicBuckets
+		account    *s3ctypes.PublicAccessBlockConfiguration
+		accountErr error
+		want       string
+	}{
+		"account blocks everything": {unset, full, nil, ""},
+		"bucket and account add up": {nil, onlyRestrict, nil, ""},
+		"account blocks only part":  {unset, onlyRestrict, nil, "one or more flags disabled"},
+		"nothing configured":        {unset, nil, unset, "not configured"},
+	} {
+		f := goodS3()
+		f.PAB["b"].PublicAccessBlockConfiguration.RestrictPublicBuckets = aws.Bool(false)
+		if c.bucketErr != nil {
+			f.PABErr = map[string]error{"b": c.bucketErr}
+		}
+		f.AccountPAB, f.AccountPABErr = c.account, c.accountErr
+		res, err, _ := scanS3(t, f, nil)
+		got := ""
+		for _, fd := range byRule(res, "S3-001") {
+			got += fd.Message
+		}
+		if err != nil || (c.want == "") != (got == "") || !strings.Contains(got, c.want) {
+			t.Errorf("%s: err=%v S3-001=%q want %q", name, err, got, c.want)
+		}
+	}
+
+	// Without the permission the buckets are still audited, and the error is reported.
+	f := goodS3()
+	f.AccountPABErr = apiErr("AccessDenied")
+	res, err, _ := scanS3(t, f, nil)
+	if err == nil || !strings.Contains(err.Error(), "account public access block") || len(res.Resources) != 1 {
+		t.Errorf("err=%v resources=%v", err, res.Resources)
 	}
 }
