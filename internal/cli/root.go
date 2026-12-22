@@ -10,7 +10,7 @@ import (
 func newRoot() *cobra.Command {
 	root := &cobra.Command{Use: "auditor", Short: "Read-only AWS infrastructure auditor", SilenceErrors: true}
 	root.PersistentFlags().String("profile", "", "AWS shared config profile")
-	root.AddCommand(newScanCmd(), newDiffCmd())
+	root.AddCommand(newScanCmd(), newDiffCmd(), newServeCmd())
 	return root
 }
 
