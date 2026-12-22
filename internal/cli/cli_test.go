@@ -8,8 +8,13 @@ import (
 	"strings"
 	"testing"
 
+	"context"
+
+	"aws-infra-auditor/internal/app"
 	"aws-infra-auditor/internal/finding"
+
 	"aws-infra-auditor/internal/report"
+	"github.com/aws/aws-sdk-go-v2/aws"
 )
 
 func writeReport(t *testing.T, name string, fs ...finding.Finding) string {
@@ -55,6 +60,38 @@ func TestDiffCommand(t *testing.T) {
 func TestScanFlagsValidation(t *testing.T) {
 	out, code := execute("scan", "--format", "xml")
 	if code != 1 || !strings.Contains(out, "invalid format") || !strings.Contains(out, "Usage:") {
+		t.Errorf("code %d out %q", code, out)
+	}
+}
+
+func TestScanEmptyFormatIsUsageError(t *testing.T) {
+	out, code := execute("scan", "--format", "")
+	if code != 1 || !strings.Contains(out, "Usage:") {
+		t.Errorf("code %d out %q", code, out)
+	}
+}
+
+func stubScan(t *testing.T, rep finding.Report, files []string) {
+	t.Helper()
+	old := scanFn
+	scanFn = func(context.Context, aws.Config, app.ScanParams) (finding.Report, []string, error) {
+		return rep, files, nil
+	}
+	t.Cleanup(func() { scanFn = old })
+}
+
+func TestScanAllFailedExitsOne(t *testing.T) {
+	stubScan(t, finding.Report{Errors: []finding.ScanError{{Scanner: "sg", Region: "r", Message: "denied"}}}, nil)
+	out, code := execute("scan")
+	if code != 1 || !strings.Contains(out, "every scan job failed") || strings.Contains(out, "Usage:") {
+		t.Errorf("code %d out %q", code, out)
+	}
+}
+
+func TestScanPrintsAllFilePaths(t *testing.T) {
+	stubScan(t, finding.Report{Summary: map[string]int{}}, []string{"/o/r.json", "/o/r.html"})
+	out, code := execute("scan", "--format", "json,html")
+	if code != 0 || !strings.Contains(out, "/o/r.json") || !strings.Contains(out, "/o/r.html") {
 		t.Errorf("code %d out %q", code, out)
 	}
 }
