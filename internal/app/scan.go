@@ -102,8 +102,7 @@ func scan(ctx context.Context, cfg aws.Config, p ScanParams, id IdentityAPI, ef 
 		},
 		Concurrency: p.Concurrency,
 	})
-	rep, files, err := writeReports(rep, p) // may change the report's ID, so cache it after
-	// A partial report would hide a fixed permission or a transient error for the whole TTL.
+	rep, files, err := writeReports(rep, p)
 	if p.Cache != nil && len(rep.Errors) == 0 {
 		p.Cache.Set(ctx, key, rep)
 	}
@@ -122,8 +121,6 @@ func ValidateFormats(fs []string) error {
 	return nil
 }
 
-// writeReports never overwrites another report: IDs have one-second precision, so when
-// the ID is taken it moves GeneratedAt ahead. It returns the report as written.
 func writeReports(rep finding.Report, p ScanParams) (finding.Report, []string, error) {
 	if err := os.MkdirAll(p.OutDir, 0o755); err != nil {
 		return rep, nil, err
@@ -137,8 +134,6 @@ func writeReports(rep finding.Report, p ScanParams) (finding.Report, []string, e
 	}
 }
 
-// writeNew writes all formats or none. It fails with fs.ErrExist if a file holds
-// something else; one that already holds this very report (cache hit) is kept as is.
 func writeNew(rep finding.Report, p ScanParams) (files []string, err error) {
 	var created []string
 	defer func() {
