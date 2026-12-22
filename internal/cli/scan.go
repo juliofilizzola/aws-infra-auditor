@@ -9,6 +9,9 @@ import (
 	"github.com/spf13/cobra"
 )
 
+// scanFn is swapped in tests so they never touch AWS.
+var scanFn = app.Scan
+
 func newScanCmd() *cobra.Command {
 	var regions, tags, formats, out string
 	var conc int
@@ -35,7 +38,7 @@ func newScanCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			rep, jsonPath, err := app.Scan(cmd.Context(), cfg, p)
+			rep, files, err := scanFn(cmd.Context(), cfg, p)
 			if err != nil {
 				return err
 			}
@@ -45,8 +48,8 @@ func newScanCmd() *cobra.Command {
 				fmt.Fprintf(w, "%-8s %d\n", s, rep.Summary[s])
 			}
 			fmt.Fprintf(w, "resources %d, scan errors %d\n", len(rep.Resources), len(rep.Errors))
-			if jsonPath != "" {
-				fmt.Fprintln(w, "json:", jsonPath)
+			for _, f := range files {
+				fmt.Fprintln(w, "wrote:", f)
 			}
 			if app.AllFailed(rep) {
 				return fmt.Errorf("every scan job failed (first: %s)", rep.Errors[0].Message)
