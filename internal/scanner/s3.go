@@ -34,7 +34,7 @@ func (s *s3Scanner) Scan(ctx context.Context, region string) (Result, error) {
 	homeC := s.factory(region)
 	account, err := s.accountBlock(ctx, homeC)
 	if err != nil {
-		errs = append(errs, err) // S3-001 may be a false alarm; the buckets are still worth auditing
+		errs = append(errs, err)
 	}
 	p := s3.NewListBucketsPaginator(homeC, &s3.ListBucketsInput{})
 	for p.HasMorePages() {
@@ -109,7 +109,6 @@ func (s *s3Scanner) scanBucket(ctx context.Context, home S3API, account *s3types
 	return nil
 }
 
-// accountBlock returns the account-wide public access block, or nil when there is none.
 func (s *s3Scanner) accountBlock(ctx context.Context, c S3API) (*s3types.PublicAccessBlockConfiguration, error) {
 	out, err := c.GetAccountPublicAccessBlock(ctx, &s3control.GetPublicAccessBlockInput{AccountId: &s.account})
 	if apiCode(err) == "NoSuchPublicAccessBlockConfiguration" {
@@ -139,8 +138,6 @@ func bucketRegion(c s3types.BucketLocationConstraint) string {
 	return string(c)
 }
 
-// fullyBlocked tells whether every flag is on in at least one config: S3 applies
-// the most restrictive combination of bucket and account.
 func fullyBlocked(cfgs ...*s3types.PublicAccessBlockConfiguration) bool {
 	var acls, ignore, policy, restrict bool
 	on := func(b *bool) bool { return b != nil && *b }
