@@ -3,9 +3,12 @@ package app
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -27,6 +30,19 @@ type ScanParams struct {
 	Formats      []string // "json", "html"
 	OutDir       string
 	Concurrency  int
+	Cache        Cache
+}
+
+type Cache interface {
+	Get(ctx context.Context, key string) (finding.Report, bool)
+	Set(ctx context.Context, key string, r finding.Report)
+}
+
+func cacheKey(who *sts.GetCallerIdentityOutput, regions, tags []string) string {
+	principal, _, _ := strings.Cut(aws.ToString(who.UserId), ":")
+	b, _ := json.Marshal([]any{aws.ToString(who.Account), principal,
+		slices.Sorted(slices.Values(regions)), slices.Sorted(slices.Values(tags))})
+	return fmt.Sprintf("%x", sha256.Sum256(b))
 }
 
 // IdentityAPI is the only STS call we make.
@@ -59,6 +75,14 @@ func scan(ctx context.Context, cfg aws.Config, p ScanParams, id IdentityAPI, ef 
 	if err != nil {
 		return zero, nil, err
 	}
+	key := cacheKey(who, regions, p.RequiredTags)
+	if p.Cache != nil {
+		if rep, ok := p.Cache.Get(ctx, key); ok {
+			rep.Cached = true
+			files, err := writeReports(rep, p)
+			return rep, files, err
+		}
+	}
 	// Global S3 needs a real home region even when the profile has none.
 	home := cfg.Region
 	if home == "" {
@@ -76,6 +100,10 @@ func scan(ctx context.Context, cfg aws.Config, p ScanParams, id IdentityAPI, ef 
 		},
 		Concurrency: p.Concurrency,
 	})
+	// A partial report would hide a fixed permission or a transient error for the whole TTL.
+	if p.Cache != nil && len(rep.Errors) == 0 {
+		p.Cache.Set(ctx, key, rep)
+	}
 	files, err := writeReports(rep, p)
 	return rep, files, err
 }

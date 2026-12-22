@@ -26,8 +26,25 @@ auditor scan --profile MEU_PERFIL --regions us-east-1,sa-east-1 --format json,ht
 | `--out` | diretório de saída | `./reports` |
 | `--required-tags` | tags obrigatórias em todo recurso | `Owner,Environment` |
 | `--concurrency` | jobs de scan em paralelo | `4` |
+| `--clear-cache` | apaga o cache da CLI antes de escanear (exige `REDIS_URL`) | desligado |
 
 Região sem acesso ou desabilitada não derruba o scan: vira um erro no relatório e as demais seguem.
+
+### Cache (Redis, opcional)
+
+Com `REDIS_URL` definida, o `scan` e o `serve` reaproveitam por 30 minutos o resultado de um scan igual (mesma conta, credencial, regiões e tags). Sem ela, todo scan vai à AWS.
+
+```bash
+docker run -d --rm --name auditor-redis -p 127.0.0.1:6379:6379 redis:8-alpine
+export REDIS_URL=redis://127.0.0.1:6379/0
+auditor scan                 # grava no cache; o próximo scan igual sai dele
+auditor scan --clear-cache   # limpa o cache da CLI e escaneia de novo
+```
+
+- CLI e front têm caches separados: `--clear-cache` não afeta o `serve`, cujo cache só sai por expiração.
+- Scan com qualquer erro não vai para o cache. Se o Redis cair, o scan segue direto na AWS com um aviso no log.
+- Um acerto regrava os arquivos com a data e o ID do scan original.
+- O Redis passa a guardar o inventário da conta: não exponha a porta dele na rede.
 
 ### diff
 

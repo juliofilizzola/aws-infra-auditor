@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"aws-infra-auditor/internal/finding"
 	"aws-infra-auditor/internal/scanner"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
@@ -53,13 +54,16 @@ func (emptyS3) GetBucketTagging(context.Context, *s3.GetBucketTaggingInput, ...f
 	return &s3.GetBucketTaggingOutput{}, nil
 }
 
-type fakeSTS struct{ err error }
+type fakeSTS struct {
+	err    error
+	userID string
+}
 
 func (f fakeSTS) GetCallerIdentity(context.Context, *sts.GetCallerIdentityInput, ...func(*sts.Options)) (*sts.GetCallerIdentityOutput, error) {
 	if f.err != nil {
 		return nil, f.err
 	}
-	return &sts.GetCallerIdentityOutput{Account: aws.String("123456789012")}, nil
+	return &sts.GetCallerIdentityOutput{Account: aws.String("123456789012"), UserId: aws.String(f.userID)}, nil
 }
 
 func TestResolveRegions(t *testing.T) {
@@ -180,5 +184,77 @@ func TestScanRegionlessProfileUsesFirstRegionAsHome(t *testing.T) {
 		if r == "" {
 			t.Fatalf("S3 client built with empty region: %v", got)
 		}
+	}
+}
+
+type memCache map[string]finding.Report
+
+func (m memCache) Get(_ context.Context, k string) (finding.Report, bool) {
+	r, ok := m[k]
+	return r, ok
+}
+func (m memCache) Set(_ context.Context, k string, r finding.Report) { m[k] = r }
+
+type deniedS3 struct{ emptyS3 }
+
+func (deniedS3) ListBuckets(context.Context, *s3.ListBucketsInput, ...func(*s3.Options)) (*s3.ListBucketsOutput, error) {
+	return nil, errors.New("denied")
+}
+
+func TestScanCache(t *testing.T) {
+	ctx, cfg := context.Background(), aws.Config{Region: "us-east-1"}
+	ef := func(string) scanner.EC2API { return emptyEC2{} }
+	runs := 0
+	sf := func(string) scanner.S3API { runs++; return emptyS3{} }
+	c := memCache{}
+	base := ScanParams{Regions: "us-east-1,sa-east-1", RequiredTags: []string{"A", "B"}, Formats: []string{"json"}, OutDir: t.TempDir(), Cache: c}
+	do := func(p ScanParams, id fakeSTS) (finding.Report, []string) {
+		t.Helper()
+		rep, files, err := scan(ctx, cfg, p, id, ef, sf)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return rep, files
+	}
+	first, _ := do(base, fakeSTS{userID: "AROA:s1"})
+	if first.Cached {
+		t.Fatal("first scan cannot be cached")
+	}
+	ran := runs
+
+	p := base
+	p.Regions, p.RequiredTags, p.Formats, p.OutDir = "sa-east-1,us-east-1", []string{"B", "A"}, []string{"html"}, t.TempDir()
+	rep, files := do(p, fakeSTS{userID: "AROA:s2"})
+	if !rep.Cached || runs != ran || !rep.GeneratedAt.Equal(first.GeneratedAt) || len(files) != 1 {
+		t.Fatalf("want hit: cached=%v runs=%d/%d files=%v", rep.Cached, runs, ran, files)
+	}
+	if _, err := os.Stat(files[0]); err != nil {
+		t.Error(err)
+	}
+
+	tags, regions := base, base
+	tags.RequiredTags = []string{"A"}
+	regions.Regions = "us-east-1"
+	if r, _ := do(tags, fakeSTS{userID: "AROA:s1"}); r.Cached {
+		t.Error("other tags hit")
+	}
+	if r, _ := do(regions, fakeSTS{userID: "AROA:s1"}); r.Cached {
+		t.Error("other regions hit")
+	}
+	if r, _ := do(base, fakeSTS{userID: "AIDA2"}); r.Cached {
+		t.Error("other principal hit")
+	}
+	if _, _, err := scan(ctx, cfg, base, fakeSTS{err: errors.New("expired")}, ef, sf); err == nil {
+		t.Error("expired credentials must not be served from cache")
+	}
+}
+
+func TestScanWithErrorsIsNotCached(t *testing.T) {
+	c := memCache{}
+	p := ScanParams{Formats: []string{"json"}, OutDir: t.TempDir(), Cache: c}
+	rep, _, err := scan(context.Background(), aws.Config{Region: "us-east-1"}, p, fakeSTS{},
+		func(string) scanner.EC2API { return emptyEC2{} }, func(string) scanner.S3API { return deniedS3{} })
+	if err != nil || len(rep.Errors) == 0 || len(c) != 0 {
+		t.Fatalf("err=%v errors=%v cached=%d", err, rep.Errors, len(c))
 	}
 }

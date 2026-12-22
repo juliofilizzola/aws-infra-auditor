@@ -42,7 +42,17 @@ func newServeCmd() *cobra.Command {
 			if _, err := sts.NewFromConfig(cfg).GetCallerIdentity(ctx, &sts.GetCallerIdentityInput{}); err != nil {
 				return fmt.Errorf("credenciais ausentes ou expiradas: %w", err)
 			}
+			rc, err := openCache("web")
+			if err != nil {
+				return err
+			}
+			if rc != nil {
+				defer rc.Close()
+			}
 			run := func(ctx context.Context, p app.ScanParams) (finding.Report, []string, error) {
+				if rc != nil {
+					p.Cache = rc
+				}
 				return app.Scan(ctx, cfg, p)
 			}
 			srv := &http.Server{

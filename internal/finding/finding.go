@@ -88,4 +88,5 @@ type Report struct {
 	Findings    []Finding      `json:"findings"`
 	Resources   []Resource     `json:"resources"`
 	Errors      []ScanError    `json:"errors"`
+	Cached      bool           `json:"-"`
 }
