@@ -32,7 +32,7 @@ func New(reportsDir string, scan ScanFunc, allowedHosts []string) http.Handler {
 	s := &srv{dir: reportsDir, scan: scan, scans: &scans{byID: map[string]*scanState{}}}
 	m := http.NewServeMux()
 	m.HandleFunc("GET /api/health", func(w http.ResponseWriter, _ *http.Request) {
-		writeJSON(w, 200, map[string]string{"status": "ok"})
+		writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
 	})
 	m.HandleFunc("GET /api/reports", s.listReports)
 	m.HandleFunc("GET /api/reports/{id}", s.getReport)
@@ -41,7 +41,7 @@ func New(reportsDir string, scan ScanFunc, allowedHosts []string) http.Handler {
 	m.HandleFunc("GET /api/scans/{id}", s.getScan)
 	cop := http.NewCrossOriginProtection()
 	cop.SetDenyHandler(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		writeErr(w, 403, "cross-origin request rejected")
+		writeErr(w, http.StatusForbidden, "cross-origin request rejected")
 	}))
 	return hostGuard(allowedHosts, cop.Handler(m))
 }
@@ -57,7 +57,7 @@ func hostGuard(extra []string, next http.Handler) http.Handler {
 			h = hh
 		}
 		if !ok[strings.ToLower(strings.Trim(h, "[]"))] {
-			writeErr(w, 403, "host not allowed")
+			writeErr(w, http.StatusForbidden, "host not allowed")
 			return
 		}
 		next.ServeHTTP(w, r)
@@ -76,14 +76,14 @@ func writeErr(w http.ResponseWriter, code int, msg string) {
 
 func (s *srv) load(id string) (finding.Report, int, string) {
 	if !idRe.MatchString(id) {
-		return finding.Report{}, 400, "invalid report id"
+		return finding.Report{}, http.StatusBadRequest, "invalid report id"
 	}
 	r, err := report.ReadJSON(filepath.Join(s.dir, id+".json"))
 	switch {
 	case errors.Is(err, fs.ErrNotExist):
-		return r, 404, "report not found"
+		return r, http.StatusNotFound, "report not found"
 	case err != nil:
-		return r, 500, "cannot read report"
+		return r, http.StatusInternalServerError, "cannot read report"
 	}
 	return r, 0, ""
 }
@@ -118,7 +118,7 @@ func (s *srv) listReports(w http.ResponseWriter, _ *http.Request) {
 		out = append(out, summary{id, r.GeneratedAt, r.AccountID, r.Regions, r.Summary})
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].GeneratedAt.After(out[j].GeneratedAt) })
-	writeJSON(w, 200, out)
+	writeJSON(w, http.StatusOK, out)
 }
 
 func (s *srv) getReport(w http.ResponseWriter, r *http.Request) {
@@ -127,13 +127,13 @@ func (s *srv) getReport(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, code, msg)
 		return
 	}
-	writeJSON(w, 200, rep)
+	writeJSON(w, http.StatusOK, rep)
 }
 
 func (s *srv) diff(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	if q.Get("old") == "" || q.Get("new") == "" {
-		writeErr(w, 400, "old and new are required")
+		writeErr(w, http.StatusBadRequest, "old and new are required")
 		return
 	}
 	o, code, msg := s.load(q.Get("old"))
@@ -146,12 +146,12 @@ func (s *srv) diff(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, code, msg)
 		return
 	}
-	writeJSON(w, 200, report.Diff(o, n))
+	writeJSON(w, http.StatusOK, report.Diff(o, n))
 }
 
 func (s *srv) postScan(w http.ResponseWriter, r *http.Request) {
 	if mt, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type")); mt != "application/json" {
-		writeErr(w, 415, "Content-Type must be application/json")
+		writeErr(w, http.StatusUnsupportedMediaType, "Content-Type must be application/json")
 		return
 	}
 	var body struct {
@@ -159,7 +159,7 @@ func (s *srv) postScan(w http.ResponseWriter, r *http.Request) {
 		RequiredTags []string `json:"required_tags"`
 	}
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxBody)).Decode(&body); err != nil {
-		writeErr(w, 400, "invalid JSON body")
+		writeErr(w, http.StatusBadRequest, "invalid JSON body")
 		return
 	}
 	tags := []string{"Owner", "Environment"}
@@ -171,17 +171,17 @@ func (s *srv) postScan(w http.ResponseWriter, r *http.Request) {
 		Formats: []string{"json", "html"}, OutDir: s.dir, Concurrency: 4,
 	})
 	if !ok {
-		writeErr(w, 409, "a scan is already running")
+		writeErr(w, http.StatusConflict, "a scan is already running")
 		return
 	}
-	writeJSON(w, 202, map[string]string{"id": st.ID, "status": st.Status})
+	writeJSON(w, http.StatusAccepted, map[string]string{"id": st.ID, "status": st.Status})
 }
 
 func (s *srv) getScan(w http.ResponseWriter, r *http.Request) {
 	st, ok := s.scans.get(r.PathValue("id"))
 	if !ok {
-		writeErr(w, 404, "scan not found")
+		writeErr(w, http.StatusNotFound, "scan not found")
 		return
 	}
-	writeJSON(w, 200, st)
+	writeJSON(w, http.StatusOK, st)
 }
