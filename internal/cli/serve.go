@@ -20,6 +20,7 @@ import (
 
 func newServeCmd() *cobra.Command {
 	var addr, dir string
+	var allowed []string
 	c := &cobra.Command{
 		Use:   "serve",
 		Short: "Serve the HTTP API used by the web front",
@@ -45,7 +46,7 @@ func newServeCmd() *cobra.Command {
 				return app.Scan(ctx, cfg, p)
 			}
 			srv := &http.Server{
-				Addr: addr, Handler: server.New(dir, run),
+				Addr: addr, Handler: server.New(dir, run, allowed),
 				ReadHeaderTimeout: 10 * time.Second, ReadTimeout: 30 * time.Second,
 				WriteTimeout: 60 * time.Second, IdleTimeout: 2 * time.Minute,
 			}
@@ -67,5 +68,6 @@ func newServeCmd() *cobra.Command {
 	}
 	c.Flags().StringVar(&addr, "addr", "127.0.0.1:8080", "listen address")
 	c.Flags().StringVar(&dir, "reports-dir", "./reports", "directory with report files")
+	c.Flags().StringSliceVar(&allowed, "allowed-hosts", nil, "extra Host names accepted besides localhost, 127.0.0.1 and ::1 (e.g. a Docker service name)")
 	return c
 }
