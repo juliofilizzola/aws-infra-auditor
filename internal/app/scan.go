@@ -37,26 +37,27 @@ type IdentityAPI interface {
 // ReportID names report files, e.g. "report-20261222-153000".
 func ReportID(t time.Time) string { return "report-" + t.UTC().Format("20060102-150405") }
 
+// Scan returns the written file paths in --format order (Task 12: the .json one, or ReportID).
 // Scan authenticates, resolves regions, runs all scanners and writes the requested files.
-func Scan(ctx context.Context, cfg aws.Config, p ScanParams) (finding.Report, string, error) {
+func Scan(ctx context.Context, cfg aws.Config, p ScanParams) (finding.Report, []string, error) {
 	regional := func(r string) aws.Config { c := cfg.Copy(); c.Region = r; return c }
 	return scan(ctx, cfg, p, sts.NewFromConfig(cfg),
 		func(r string) scanner.EC2API { return ec2.NewFromConfig(regional(r)) },
 		func(r string) scanner.S3API { return s3.NewFromConfig(regional(r)) })
 }
 
-func scan(ctx context.Context, cfg aws.Config, p ScanParams, id IdentityAPI, ef scanner.EC2Factory, sf scanner.S3Factory) (finding.Report, string, error) {
+func scan(ctx context.Context, cfg aws.Config, p ScanParams, id IdentityAPI, ef scanner.EC2Factory, sf scanner.S3Factory) (finding.Report, []string, error) {
 	var zero finding.Report
 	if err := ValidateFormats(p.Formats); err != nil {
-		return zero, "", err
+		return zero, nil, err
 	}
 	who, err := id.GetCallerIdentity(ctx, &sts.GetCallerIdentityInput{})
 	if err != nil {
-		return zero, "", fmt.Errorf("credenciais ausentes ou expiradas: %w", err)
+		return zero, nil, fmt.Errorf("credenciais ausentes ou expiradas: %w", err)
 	}
 	regions, err := ResolveRegions(ctx, p.Regions, cfg.Region, ef(cfg.Region))
 	if err != nil {
-		return zero, "", err
+		return zero, nil, err
 	}
 	rep := engine.Run(ctx, engine.Options{
 		AccountID:  aws.ToString(who.Account),
@@ -70,8 +71,8 @@ func scan(ctx context.Context, cfg aws.Config, p ScanParams, id IdentityAPI, ef 
 		},
 		Concurrency: p.Concurrency,
 	})
-	jsonPath, err := writeReports(rep, p)
-	return rep, jsonPath, err
+	files, err := writeReports(rep, p)
+	return rep, files, err
 }
 
 func ValidateFormats(fs []string) error {
@@ -86,20 +87,19 @@ func ValidateFormats(fs []string) error {
 	return nil
 }
 
-func writeReports(rep finding.Report, p ScanParams) (string, error) {
+func writeReports(rep finding.Report, p ScanParams) ([]string, error) {
 	if err := os.MkdirAll(p.OutDir, 0o755); err != nil {
-		return "", err
+		return nil, err
 	}
-	var jsonPath string
+	var files []string
 	for _, f := range p.Formats {
 		path := filepath.Join(p.OutDir, ReportID(rep.GeneratedAt)+"."+f)
 		out, err := os.Create(path)
 		if err != nil {
-			return "", err
+			return nil, err
 		}
 		if f == "json" {
 			err = report.WriteJSON(out, rep)
-			jsonPath = path
 		} else {
 			err = report.WriteHTML(out, rep)
 		}
@@ -107,22 +107,24 @@ func writeReports(rep finding.Report, p ScanParams) (string, error) {
 			err = cerr
 		}
 		if err != nil {
-			return "", err
+			return nil, err
 		}
+		files = append(files, path)
 	}
-	return jsonPath, nil
+	return files, nil
 }
 
 // ResolveRegions turns the --regions flag into a clean region list.
 func ResolveRegions(ctx context.Context, flag, home string, c scanner.EC2API) ([]string, error) {
 	flag = strings.TrimSpace(flag)
+	all := strings.EqualFold(flag, "all")
+	if (flag == "" || all) && home == "" {
+		return nil, fmt.Errorf("no region configured: use --regions or AWS_REGION")
+	}
 	switch {
 	case flag == "":
-		if home == "" {
-			return nil, fmt.Errorf("no region configured: use --regions or AWS_REGION")
-		}
 		return []string{home}, nil
-	case flag == "all":
+	case all:
 		out, err := c.DescribeRegions(ctx, &ec2.DescribeRegionsInput{})
 		if err != nil {
 			return nil, fmt.Errorf("listing regions: %w", err)
@@ -132,6 +134,9 @@ func ResolveRegions(ctx context.Context, flag, home string, c scanner.EC2API) ([
 			if s := aws.ToString(r.OptInStatus); s == "opt-in-not-required" || s == "opted-in" {
 				rs = append(rs, aws.ToString(r.RegionName))
 			}
+		}
+		if len(rs) == 0 {
+			return nil, fmt.Errorf("no regions available for this account")
 		}
 		sort.Strings(rs)
 		return rs, nil
