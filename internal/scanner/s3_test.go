@@ -36,7 +36,6 @@ func enabledVer() *s3.GetBucketVersioningOutput {
 	return &s3.GetBucketVersioningOutput{Status: s3types.BucketVersioningStatusEnabled}
 }
 
-// goodS3 returns a fake with one fully compliant bucket "b".
 func goodS3() *fakeS3 {
 	return &fakeS3{
 		Buckets:    []*s3.ListBucketsOutput{bucketsOut(nil, "b")},
@@ -48,7 +47,6 @@ func goodS3() *fakeS3 {
 	}
 }
 
-// scanS3 runs the scanner and records the regions the factory was called with.
 func scanS3(t *testing.T, f *fakeS3, tags []string) (Result, error, []string) {
 	t.Helper()
 	var regions []string
@@ -170,7 +168,6 @@ func TestS3_BucketAccessDenied(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "first") {
 		t.Fatalf("err = %v", err)
 	}
-	// "second" has no PAB config in the fake -> empty output -> S3-001 for it only.
 	for _, fd := range res.Findings {
 		if fd.ResourceID != "second" {
 			t.Fatalf("unexpected finding for failed bucket: %+v", fd)
