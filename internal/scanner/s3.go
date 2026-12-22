@@ -27,6 +27,7 @@ func (s *s3Scanner) Global() bool { return true }
 // Scan lists buckets via the home region, then audits each in its own region.
 // A failing bucket is skipped and its error joined; the others are still audited.
 func (s *s3Scanner) Scan(ctx context.Context, region string) (Result, error) {
+	s.factory = onePerRegion(s.factory)
 	var res Result
 	var errs []error
 	homeC := s.factory(region)
@@ -120,4 +121,18 @@ func apiCode(err error) string {
 		return ae.ErrorCode()
 	}
 	return ""
+}
+
+// onePerRegion reuses clients: each new S3 client opens its own connections.
+// Not safe for concurrent use; Scan audits one bucket at a time.
+func onePerRegion(f S3Factory) S3Factory {
+	clients := map[string]S3API{}
+	return func(region string) S3API {
+		c, ok := clients[region]
+		if !ok {
+			c = f(region)
+			clients[region] = c
+		}
+		return c
+	}
 }
