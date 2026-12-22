@@ -51,15 +51,32 @@ func (s *scans) start(run ScanFunc, p app.ScanParams) (scanState, bool) {
 		// Not the request context: it ends when the handler returns.
 		ctx, cancel := context.WithTimeout(context.Background(), scanTimeout)
 		defer cancel()
-		rep, _, err := run(ctx, p)
+		defer func() {
+			if recover() != nil {
+				s.mu.Lock()
+				st.Status, st.Error = "failed", "internal error"
+				s.running = false
+				s.mu.Unlock()
+			}
+		}()
+		rep, files, err := run(ctx, p)
 		s.mu.Lock()
 		defer s.mu.Unlock()
-		if err != nil {
-			st.Status, st.Error = "failed", err.Error()
-		} else {
-			st.Status, st.ReportID = "done", app.ReportID(rep.GeneratedAt)
-		}
 		s.running = false
+		if len(files) > 0 {
+			st.ReportID = app.ReportID(rep.GeneratedAt)
+		}
+		switch {
+		case err != nil:
+			st.Status, st.Error = "failed", err.Error()
+		case app.AllFailed(rep):
+			st.Status, st.Error = "failed", "every scan job failed"
+			if len(rep.Errors) > 0 {
+				st.Error = rep.Errors[0].Message
+			}
+		default:
+			st.Status = "done"
+		}
 	}()
 	return snap, true
 }
