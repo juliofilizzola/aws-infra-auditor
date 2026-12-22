@@ -11,11 +11,10 @@ type DiffResult struct {
 	New        []finding.Finding `json:"new"`
 	Resolved   []finding.Finding `json:"resolved"`
 	Unchanged  int               `json:"unchanged"`
-	Unverified int               `json:"unverified"` // found in one report, not checked by the other
+	Unverified int               `json:"unverified"`
 }
 
 // Diff compares findings by Key(), so a severity change alone is "unchanged".
-// A finding is new or resolved only if the report that lacks it did check its service and region.
 func Diff(old, new finding.Report) DiffResult {
 	oldM := map[string]finding.Finding{}
 	for _, f := range old.Findings {
@@ -50,9 +49,8 @@ func Diff(old, new finding.Report) DiffResult {
 	return d
 }
 
-// checked tells whether r scanned the service and region of f without errors.
 func checked(r finding.Report, f finding.Finding) bool {
-	global := f.Service == "s3" // its errors carry the home region, not the bucket's
+	global := f.Service == "s3"
 	for _, e := range r.Errors {
 		if e.Scanner == f.Service && (global || e.Region == f.Region) {
 			return false
