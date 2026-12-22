@@ -60,8 +60,6 @@ type Finding struct {
 	Message    string   `json:"message"`
 }
 
-// Key identifies a finding across reports. Only SG-001 needs Message: it yields one
-// finding per port. Elsewhere the text may change while the problem is the same.
 func (f Finding) Key() string {
 	k := f.RuleID + "|" + f.Region + "|" + f.ResourceID
 	if f.RuleID == "SG-001" {
