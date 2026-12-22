@@ -43,7 +43,7 @@ auditor scan --clear-cache   # limpa o cache da CLI e escaneia de novo
 
 - CLI e front têm caches separados: `--clear-cache` não afeta o `serve`, cujo cache só sai por expiração.
 - Scan com qualquer erro não vai para o cache. Se o Redis cair, o scan segue direto na AWS com um aviso no log.
-- Um acerto regrava os arquivos com a data e o ID do scan original.
+- Um acerto usa a data e o ID do scan original, e só grava os arquivos que ainda não existem.
 - O Redis passa a guardar o inventário da conta: não exponha a porta dele na rede.
 
 ### diff
