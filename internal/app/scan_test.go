@@ -195,7 +195,6 @@ func (m memCache) Get(_ context.Context, k string) (finding.Report, bool) {
 }
 func (m memCache) Set(_ context.Context, k string, r finding.Report) { m[k] = r }
 
-// deniedS3 fails the global scanner, leaving a report with errors.
 type deniedS3 struct{ emptyS3 }
 
 func (deniedS3) ListBuckets(context.Context, *s3.ListBucketsInput, ...func(*s3.Options)) (*s3.ListBucketsOutput, error) {
@@ -223,7 +222,6 @@ func TestScanCache(t *testing.T) {
 	}
 	ran := runs
 
-	// Same query: other order, format, directory and role session still hit, and files are written.
 	p := base
 	p.Regions, p.RequiredTags, p.Formats, p.OutDir = "sa-east-1,us-east-1", []string{"B", "A"}, []string{"html"}, t.TempDir()
 	rep, files := do(p, fakeSTS{userID: "AROA:s2"})
@@ -234,7 +232,6 @@ func TestScanCache(t *testing.T) {
 		t.Error(err)
 	}
 
-	// Anything that changes the result must miss.
 	tags, regions := base, base
 	tags.RequiredTags = []string{"A"}
 	regions.Regions = "us-east-1"
