@@ -35,6 +35,10 @@ func writeReport(t *testing.T, dir string, at time.Time, fs ...finding.Finding) 
 
 func do(h http.Handler, method, url, body string) *httptest.ResponseRecorder {
 	req := httptest.NewRequest(method, url, strings.NewReader(body))
+	req.Host = "localhost:8080"
+	if method == "POST" {
+		req.Header.Set("Content-Type", "application/json")
+	}
 	w := httptest.NewRecorder()
 	h.ServeHTTP(w, req)
 	return w
@@ -51,7 +55,7 @@ func TestListReports_SortedDesc(t *testing.T) {
 	nw := writeReport(t, dir, t0.Add(time.Hour))
 	os.WriteFile(filepath.Join(dir, "report-20260101-100000.html"), nil, 0o644)
 	os.WriteFile(filepath.Join(dir, "report-bad.json"), []byte("{"), 0o644) // skipped
-	w := do(New(dir, noScan), "GET", "/api/reports", "")
+	w := do(New(dir, noScan, nil), "GET", "/api/reports", "")
 	var got []struct{ ID string }
 	if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &got) != nil || len(got) != 2 || got[0].ID != nw || got[1].ID != old {
 		t.Fatalf("code=%d body=%s", w.Code, w.Body)
@@ -62,21 +66,21 @@ func TestListReports_SortedDesc(t *testing.T) {
 }
 
 func TestListReports_Empty(t *testing.T) {
-	w := do(New(t.TempDir(), noScan), "GET", "/api/reports", "")
+	w := do(New(t.TempDir(), noScan, nil), "GET", "/api/reports", "")
 	if w.Code != 200 || strings.TrimSpace(w.Body.String()) != "[]" {
 		t.Fatalf("code=%d body=%s", w.Code, w.Body)
 	}
 }
 
 func TestGetReport_InvalidID(t *testing.T) {
-	w := do(New(t.TempDir(), noScan), "GET", "/api/reports/..%2Fetc%2Fpasswd", "")
+	w := do(New(t.TempDir(), noScan, nil), "GET", "/api/reports/..%2Fetc%2Fpasswd", "")
 	if w.Code != 400 {
 		t.Fatalf("code=%d", w.Code)
 	}
 }
 
 func TestGetReport_NotFound(t *testing.T) {
-	w := do(New(t.TempDir(), noScan), "GET", "/api/reports/report-20260101-100000", "")
+	w := do(New(t.TempDir(), noScan, nil), "GET", "/api/reports/report-20260101-100000", "")
 	var e map[string]string
 	if w.Code != 404 || json.Unmarshal(w.Body.Bytes(), &e) != nil || e["error"] == "" {
 		t.Fatalf("code=%d body=%s", w.Code, w.Body)
@@ -90,7 +94,7 @@ func TestDiffEndpoint(t *testing.T) {
 	t0 := time.Date(2026, 1, 1, 10, 0, 0, 0, time.UTC)
 	o := writeReport(t, dir, t0, a)
 	n := writeReport(t, dir, t0.Add(time.Hour), b)
-	h := New(dir, noScan)
+	h := New(dir, noScan, nil)
 	w := do(h, "GET", "/api/diff?old="+o+"&new="+n, "")
 	var d report.DiffResult
 	if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &d) != nil || len(d.New) != 1 || d.New[0].RuleID != "B" || len(d.Resolved) != 1 || d.Resolved[0].RuleID != "A" {
@@ -153,8 +157,8 @@ func TestScanLifecycle(t *testing.T) {
 	h := New("out", func(_ context.Context, p app.ScanParams) (finding.Report, []string, error) {
 		got = p
 		<-release
-		return finding.Report{GeneratedAt: at}, nil, nil
-	})
+		return finding.Report{GeneratedAt: at}, []string{"out/x.json"}, nil
+	}, nil)
 	id := startScan(t, h)
 	if s := status(t, h, id); s.Status != "running" {
 		t.Fatalf("status %q", s.Status)
@@ -174,7 +178,7 @@ func TestScanConflict(t *testing.T) {
 	h := New(t.TempDir(), func(context.Context, app.ScanParams) (finding.Report, []string, error) {
 		<-release
 		return finding.Report{}, nil, nil
-	})
+	}, nil)
 	startScan(t, h)
 	if c := do(h, "POST", "/api/scans", `{}`).Code; c != 409 {
 		t.Fatalf("code=%d", c)
@@ -185,7 +189,7 @@ func TestScanConflict(t *testing.T) {
 func TestScanFailed(t *testing.T) {
 	h := New(t.TempDir(), func(context.Context, app.ScanParams) (finding.Report, []string, error) {
 		return finding.Report{}, nil, errors.New("boom")
-	})
+	}, nil)
 	id := startScan(t, h)
 	if s := waitStatus(t, h, id, "failed"); s.Error != "boom" {
 		t.Fatalf("error %q", s.Error)
@@ -193,7 +197,7 @@ func TestScanFailed(t *testing.T) {
 }
 
 func TestScanBadRequests(t *testing.T) {
-	h := New(t.TempDir(), noScan)
+	h := New(t.TempDir(), noScan, nil)
 	if c := do(h, "POST", "/api/scans", `{`).Code; c != 400 {
 		t.Fatalf("bad json: %d", c)
 	}
@@ -203,4 +207,69 @@ func TestScanBadRequests(t *testing.T) {
 	if w := do(h, "GET", "/api/health", ""); w.Code != 200 || !strings.Contains(w.Body.String(), `"ok"`) {
 		t.Fatalf("health %d %s", w.Code, w.Body)
 	}
+}
+
+func doReq(h http.Handler, method, url, host, ctype, body string) *httptest.ResponseRecorder {
+	req := httptest.NewRequest(method, url, strings.NewReader(body))
+	req.Host = host
+	if ctype != "" {
+		req.Header.Set("Content-Type", ctype)
+	}
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, req)
+	return w
+}
+
+func TestHostAllowlist(t *testing.T) {
+	h := New(t.TempDir(), noScan, []string{"auditor"})
+	for host, want := range map[string]int{
+		"localhost": 200, "127.0.0.1:8080": 200, "[::1]:8080": 200, "auditor:8080": 200,
+		"evil.example.com": 403, "evil.example.com:8080": 403,
+	} {
+		w := doReq(h, "GET", "/api/health", host, "", "")
+		if w.Code != want {
+			t.Errorf("host %q: code=%d want %d", host, w.Code, want)
+		}
+		if want == 403 && !strings.Contains(w.Body.String(), "host not allowed") {
+			t.Errorf("host %q: body %s", host, w.Body)
+		}
+	}
+}
+
+func TestPostScanRequiresJSON(t *testing.T) {
+	h := New(t.TempDir(), noScan, nil)
+	if c := doReq(h, "POST", "/api/scans", "localhost:8080", "text/plain", `{}`).Code; c != 415 {
+		t.Fatalf("text/plain: %d", c)
+	}
+	if c := doReq(h, "POST", "/api/scans", "localhost:8080", "", `{}`).Code; c != 415 {
+		t.Fatalf("no type: %d", c)
+	}
+	if c := doReq(h, "POST", "/api/scans", "localhost:8080", "application/json; charset=utf-8", `{}`).Code; c != 202 {
+		t.Fatalf("json: %d", c)
+	}
+}
+
+func TestScanAllJobsFailed(t *testing.T) {
+	h := New(t.TempDir(), func(context.Context, app.ScanParams) (finding.Report, []string, error) {
+		return finding.Report{GeneratedAt: time.Now(), Errors: []finding.ScanError{{Message: "denied"}}}, []string{"x.json"}, nil
+	}, nil)
+	s := waitStatus(t, h, startScan(t, h), "failed")
+	if s.Error != "denied" || s.ReportID == "" {
+		t.Fatalf("%+v", s)
+	}
+}
+
+func TestScanPanicMarksFailed(t *testing.T) {
+	calls := 0
+	h := New(t.TempDir(), func(context.Context, app.ScanParams) (finding.Report, []string, error) {
+		if calls++; calls == 1 {
+			panic("kaboom")
+		}
+		return finding.Report{}, nil, nil
+	}, nil)
+	s := waitStatus(t, h, startScan(t, h), "failed")
+	if s.Error != "internal error" {
+		t.Fatalf("%+v", s)
+	}
+	startScan(t, h) // running flag must have been reset
 }
