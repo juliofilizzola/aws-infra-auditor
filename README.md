@@ -59,13 +59,15 @@ Rotas: `GET /api/health`, `GET /api/reports`, `GET /api/reports/{id}`, `GET /api
 | `SG-001` | ec2/sg | Idem, cobrindo 3306, 5432, 1433, 1521, 6379, 27017, 9200, 11211 | CRITICAL |
 | `SG-002` | ec2/sg | Entrada com `IpProtocol == "-1"` (todo tráfego) aberta à internet | CRITICAL |
 | `EBS-001` | ebs | Volume `available` (sem instância) | MEDIUM |
-| `S3-001` | s3 | Public Access Block ausente ou com algum dos 4 flags `false` | HIGH |
+| `S3-001` | s3 | Public Access Block ausente ou com algum dos 4 flags `false`, somando bucket e conta | HIGH |
 | `S3-002` | s3 | Versionamento diferente de `Enabled` | LOW |
 | `TAG-001` | todos | Recurso sem uma ou mais tags de `--required-tags` | LOW |
 
 ## Política IAM
 
-A política mínima (somente leitura) está em [`docs/iam-policy.json`](docs/iam-policy.json): `ec2:DescribeInstances`, `ec2:DescribeSecurityGroups`, `ec2:DescribeVolumes`, `ec2:DescribeRegions`, `s3:ListAllMyBuckets`, `s3:GetBucketLocation`, `s3:GetBucketPublicAccessBlock`, `s3:GetBucketVersioning`, `s3:GetBucketTagging` e `sts:GetCallerIdentity`.
+A política mínima (somente leitura) está em [`docs/iam-policy.json`](docs/iam-policy.json): `ec2:DescribeInstances`, `ec2:DescribeSecurityGroups`, `ec2:DescribeVolumes`, `ec2:DescribeRegions`, `s3:ListAllMyBuckets`, `s3:GetBucketLocation`, `s3:GetBucketPublicAccessBlock`, `s3:GetAccountPublicAccessBlock`, `s3:GetBucketVersioning`, `s3:GetBucketTagging` e `sts:GetCallerIdentity`.
+
+Sem `s3:GetAccountPublicAccessBlock`, o scan registra um erro no S3 e a `S3-001` considera só a configuração de cada bucket.
 
 ## Docker
 
